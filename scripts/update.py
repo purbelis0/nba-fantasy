@@ -5,7 +5,7 @@ Naudoja tik standartinę Python biblioteką. Jei duomenys nepraeina patikros,
 failai nekeičiami ir skriptas baigiasi klaida, kad svetainėje liktų senesni,
 bet teisingi skaičiai.
 """
-import csv, datetime as dt, io, json, os, re, sys, time, urllib.request
+import csv, datetime as dt, io, json, os, re, sys, time, unicodedata, urllib.request
 from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +13,7 @@ SEASON_END_YEAR = int(os.environ.get("SEASON_END_YEAR", "2027"))
 BASE = "https://www.basketball-reference.com/leagues/NBA_%d" % SEASON_END_YEAR
 UA = "Mozilla/5.0 (compatible; nba-fantasy-updater; +https://github.com/purbelis0/nba-fantasy)"
 # Pirmi 18 stulpelių turi likti šia tvarka: puslapis juos skaito pagal vietą. Nauji pridedami gale.
-COLS = ["Player","Age","Team","Pos","G","GS","MP","FG","FGA","3P","FT","FTA","TRB","AST","STL","BLK","TOV","PTS","2P","2PA","3PA","ORB","DRB","PF"]
+COLS = ["Player","Age","Team","Pos","G","GS","MP","FG","FGA","3P","FT","FTA","TRB","AST","STL","BLK","TOV","PTS","2P","2PA","3PA","ORB","DRB","PF","DD2","TD3"]
 TEAMS = {
  "Atlanta Hawks":"ATL","Boston Celtics":"BOS","Brooklyn Nets":"BRK","Charlotte Hornets":"CHO","Chicago Bulls":"CHI",
  "Cleveland Cavaliers":"CLE","Dallas Mavericks":"DAL","Denver Nuggets":"DEN","Detroit Pistons":"DET",
@@ -75,6 +75,42 @@ def fetch(url):
         return r.read().decode("utf-8", "replace")
 
 
+ESPN = ("https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete"
+        "?region=us&lang=en&contentorigin=espn&isqualified=false&limit=500&page=%d&season=%d&seasontype=2"
+        "&sort=general.gamesPlayed%%3Adesc")
+
+
+def name_key(name):
+    """Vardas be diakritikų, skyrybos ir priesagų, kad sutaptų tarp šaltinių."""
+    s = unicodedata.normalize("NFD", name)
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn").lower()
+    s = re.sub(r"[^a-z ]", "", s.replace("-", " "))
+    return " ".join(w for w in s.split() if w not in ("jr", "sr", "ii", "iii", "iv"))
+
+
+def fetch_doubles():
+    """Dvigubi ir trigubi dubliai (sezono suma) iš ESPN. Grąžina {vardo raktas: (dd, td)}."""
+    out, page = {}, 1
+    while page <= 6:
+        data = json.loads(fetch(ESPN % (page, SEASON_END_YEAR)))
+        cat = next((c for c in data.get("categories", []) if "doubleDouble" in c.get("names", [])), None)
+        if cat is None:
+            raise ValueError("ESPN atsakyme nėra doubleDouble; raktai: %s; kategorijos: %s" % (
+                list(data.keys())[:12], [(c.get("name"), c.get("names", [])[:25]) for c in data.get("categories", [])]))
+        i_dd, i_td = cat["names"].index("doubleDouble"), cat["names"].index("tripleDouble")
+        for a in data.get("athletes", []):
+            nm = (a.get("athlete") or {}).get("displayName", "")
+            c = next((x for x in a.get("categories", []) if x.get("name") == cat["name"]), None)
+            if not nm or c is None: continue
+            vals = c.get("values") or c.get("totals") or []
+            try: out[name_key(nm)] = (float(vals[i_dd]), float(vals[i_td]))
+            except (IndexError, TypeError, ValueError): continue
+        pages = (data.get("pagination") or {}).get("pages", 1)
+        if page >= pages: break
+        page += 1; time.sleep(1)
+    return out
+
+
 def num(x):
     try: return float(x)
     except (TypeError, ValueError): return 0.0
@@ -82,12 +118,12 @@ def num(x):
 
 def parse_players(html):
     t = find_table(html, ["Player", "Team", "Pos", "G", "FGA", "TRB", "PTS"])
-    idx = {c: t["head"].index(c) for c in COLS}
+    idx = {c: t["head"].index(c) for c in COLS if c in t["head"]}
     out, order = {}, []
     for r in t["rows"]:
         if len(r) < len(t["head"]) or r[idx["Player"]] in ("Player", "League Average", ""):
             continue
-        rec = {c: r[idx[c]] for c in COLS}
+        rec = {c: r[idx[c]] for c in idx}
         name = rec["Player"]
         if name not in out:
             out[name] = rec; order.append(name)      # pirma eilutė: sezono suma (iškeistiems žaidėjams "2TM")
@@ -168,10 +204,32 @@ def main():
         print("Tvarkaraštis neatnaujintas, paliekamas senas.")
         through = json.load(open(mpath, encoding="utf-8")).get("scheduleThrough", "") if os.path.exists(mpath) else ""
 
-    write_csv(ppath, COLS, [[r[c] for c in COLS] for r in rows])
+    # Dubliai iš ESPN. Jei nepavyksta, stulpeliai lieka tušti, o meta.json tai pažymi.
+    doubles_ok = False
+    try:
+        dd = fetch_doubles()
+        regular = [r for r in rows if num(r["G"]) >= 5]
+        hit = sum(1 for r in regular if name_key(r["Player"]) in dd)
+        print("ESPN dubliai: %d žaidėjų, sutapo %d iš %d" % (len(dd), hit, len(regular)))
+        miss = [r["Player"] for r in regular if name_key(r["Player"]) not in dd][:12]
+        if miss: print("Nesutapo, pvz.:", miss)
+        if hit >= 0.85 * len(regular) and all(v[0] <= 82 and v[1] <= v[0] for v in dd.values()):
+            doubles_ok = True
+        else:
+            print("ESPN dubliai nepraėjo patikros, nenaudojami.")
+    except Exception as e:   # noqa: BLE001
+        print("ESPN dublių gauti nepavyko: %s" % e)
+    for r in rows:
+        d = dd.get(name_key(r["Player"])) if doubles_ok else None
+        r["DD2"], r["TD3"] = (("%g" % d[0], "%g" % d[1]) if d else (("0", "0") if doubles_ok else ("", "")))
+    if doubles_ok:
+        top = sorted(rows, key=lambda r: -num(r["DD2"]))[:5]
+        print("Daugiausia dvigubų dublių:", [(r["Player"], r["DD2"], r["TD3"]) for r in top])
+
+    write_csv(ppath, COLS, [[r.get(c, "") for c in COLS] for r in rows])
     meta = {"season": "%d-%02d" % (SEASON_END_YEAR - 1, SEASON_END_YEAR % 100),
             "statsAsOf": (today - dt.timedelta(days=1)).isoformat(), "scheduleThrough": through,
-            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": ""}
+            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": "", "doubles": doubles_ok}
     with open(mpath, "w", encoding="utf-8") as f: f.write(json.dumps(meta, ensure_ascii=False) + "\n")
     print("Atnaujinta: %d žaidėjai, tvarkaraštis iki %s" % (len(rows), through))
 
