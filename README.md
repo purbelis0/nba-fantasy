@@ -1,14 +1,16 @@
 # NBA Fantasy patarėjas
 
-Statinis puslapis 9 kategorijų H2H fantasy lygai: žaidėjų reitingai pagal z balus, komandos profilis, laisvi agentai, savaitės sudėtis ir mainų vertinimas.
+Statinis puslapis kelioms fantasy lygoms. Kiekviena lyga turi savo skiltį su savo formule: žaidėjų reitingai, komandos profilis, laisvi agentai, savaitės sudėtis ir mainų vertinimas.
 
 ## Failai
 
 - `index.html` – visas puslapis (išdėstymas, stiliai, skaičiavimai).
-- `players.csv` – sezono vidurkiai per rungtynes.
+- `leagues.json` – lygų sąrašas: pavadinimas, formatas, taškų formulė, startinės pozicijos, taisyklių santrauka. Nauja lyga pridedama nauju įrašu šiame faile.
+- `players.csv` – sezono vidurkiai per rungtynes, dvigubi ir trigubi dubliai.
+- `teams.csv` – NBA komandų pergalės ir pralaimėjimai.
 - `schedule.csv` – tvarkaraštis, viena eilutė dienai (`svečiai@šeimininkai`).
 - `meta.json` – kada duomenys atnaujinti.
-- `scripts/update.py` – parsiunčia naujus duomenis iš Basketball-Reference ir juos patikrina.
+- `scripts/update.py` – parsiunčia naujus duomenis iš Basketball-Reference (statistika, tvarkaraštis, rezultatai) ir ESPN (dubliai) ir juos patikrina.
 - `.github/workflows/update.yml` – paleidžia atnaujinimą kasdien.
 
 ## Atnaujinimas
@@ -22,4 +24,4 @@ Jei duomenys nepraeina patikros arba šaltinis užklausą užblokuoja, paleidima
 
 ## Ribos
 
-Remiamasi tik šio sezono vidurkiais. Traumų naujienų nėra. Komanda saugoma naršyklėje; skiltyje „Komanda“ yra kodas jai perkelti į kitą įrenginį.
+Remiamasi tik šio sezono vidurkiais. Traumų naujienų, algų ir kontraktų nėra. Kiekvienam žaidėjui žinoma viena pozicija. Komandos saugomos naršyklėje; skiltyje „Komanda“ yra kodas joms perkelti į kitą įrenginį.
