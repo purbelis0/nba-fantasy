@@ -12,7 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEASON_END_YEAR = int(os.environ.get("SEASON_END_YEAR", "2027"))
 BASE = "https://www.basketball-reference.com/leagues/NBA_%d" % SEASON_END_YEAR
 UA = "Mozilla/5.0 (compatible; nba-fantasy-updater; +https://github.com/purbelis0/nba-fantasy)"
-COLS = ["Player","Age","Team","Pos","G","GS","MP","FG","FGA","3P","FT","FTA","TRB","AST","STL","BLK","TOV","PTS"]
+# Pirmi 18 stulpelių turi likti šia tvarka: puslapis juos skaito pagal vietą. Nauji pridedami gale.
+COLS = ["Player","Age","Team","Pos","G","GS","MP","FG","FGA","3P","FT","FTA","TRB","AST","STL","BLK","TOV","PTS","2P","2PA","3PA","ORB","DRB","PF"]
 TEAMS = {
  "Atlanta Hawks":"ATL","Boston Celtics":"BOS","Brooklyn Nets":"BRK","Charlotte Hornets":"CHO","Chicago Bulls":"CHI",
  "Cleveland Cavaliers":"CLE","Dallas Mavericks":"DAL","Denver Nuggets":"DEN","Detroit Pistons":"DET",
