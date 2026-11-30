@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA Fantasy patarėjas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column, sticky tab bar, dense stat tables that scroll sideways inside their own box. */
+:root{
+  --bg:#f1f3f6; --surface:#ffffff; --ink:#131a2a; --muted:#5b6577; --line:#d8dde6;
+  --accent:#2247c9; --accent-ink:#ffffff; --good:#0e8a5f; --bad:#c93b3b; --warn:#a86a00;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e131c; --surface:#171e2b; --ink:#e8ecf3; --muted:#97a2b5; --line:#2a3345;
+    --accent:#7c9bff; --accent-ink:#0e131c; --good:#3ccb96; --bad:#f07a7a; --warn:#e0a94a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e131c; --surface:#171e2b; --ink:#e8ecf3; --muted:#97a2b5; --line:#2a3345;
+  --accent:#7c9bff; --accent-ink:#0e131c; --good:#3ccb96; --bad:#f07a7a; --warn:#e0a94a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+.wrap{max-width:920px;margin:0 auto;padding:0 16px 56px}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+h1{font-size:30px;line-height:1.05;text-transform:uppercase}
+h2{font-size:22px;text-transform:uppercase}
+h3{font-size:17px;text-transform:uppercase;color:var(--muted);font-weight:600}
+p{margin:0}
+a{color:var(--accent)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.top{display:flex;gap:12px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;padding:20px 0 12px}
+.top p{color:var(--muted);font-size:13px;margin-top:4px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px;font-weight:600;font-size:14px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{padding:5px 9px;font-size:13px}
+.btn.danger{color:var(--bad)}
+.btn[disabled]{opacity:.5;cursor:default}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.rowf{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.warnbox{border-left:4px solid var(--warn);background:var(--surface);padding:8px 12px;border-radius:6px;font-size:13px}
+
+#league .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+textarea{font:inherit;font-size:12px;color:inherit;resize:vertical;word-break:break-all}
+input[type=number],input[type=search],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%}
+
+.punt{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 11px;font-family:var(--display);font-weight:600;font-size:15px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.cat[aria-pressed="false"]{text-decoration:line-through;color:var(--muted)}
+
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:2px;border-bottom:2px solid var(--line);margin:0 -16px 14px;padding:6px 16px 0;overflow-x:auto}
+.tabs a{flex:1 1 0;text-align:center;text-decoration:none;color:var(--muted);font-family:var(--display);font-weight:600;font-size:15px;text-transform:uppercase;padding:8px 2px 9px;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 4px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);font-size:14px}
+thead th{font-family:var(--display);font-size:14px;font-weight:600;color:var(--muted);text-transform:uppercase;background:var(--surface)}
+thead th button{all:unset;cursor:pointer;padding:2px 3px;border-radius:4px}
+thead th button[aria-pressed="true"]{color:var(--accent);text-decoration:underline}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+.nm{position:sticky;left:0;background:var(--surface);text-align:left;min-width:128px;max-width:170px;padding-left:8px;white-space:normal;font-weight:400;z-index:1}
+.nm .pn{display:block;font-weight:600;line-height:1.2}
+.nm .sub{display:block;color:var(--muted);font-size:12px}
+.rk{color:var(--muted);text-align:right;width:30px}
+tr.row{cursor:pointer}
+.val{font-family:var(--display);font-weight:700;font-size:17px}
+.hc{display:inline-block;min-width:36px;padding:2px 4px;border-radius:5px;text-align:center}
+.tag{display:inline-block;font-family:var(--display);font-weight:600;font-size:12px;text-transform:uppercase;border-radius:4px;padding:0 5px;margin-left:4px;border:1px solid var(--line)}
+.tag.mine{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.tag.risk{border-color:var(--warn);color:var(--warn)}
+tr.detail td{text-align:left;white-space:normal;background:var(--bg);padding:0}
+.dbox{position:sticky;left:0;max-width:min(880px,calc(100vw - 36px));padding:10px;display:flex;flex-direction:column;gap:8px}
+
+.pick{position:relative}
+.sug{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.sug button{display:flex;justify-content:space-between;gap:8px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;cursor:pointer}
+.list{display:flex;flex-direction:column}
+.item{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .who{min-width:0}
+.item .who b{display:block;line-height:1.2}
+.item .who>span{display:block;color:var(--muted);font-size:13px}
+.num{font-family:var(--display);font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+
+.bars{display:grid;grid-template-columns:44px 1fr 46px;gap:6px 8px;align-items:center}
+.bars .lab{font-family:var(--display);font-weight:600}
+.track{position:relative;height:14px;background:var(--bg);border-radius:4px}
+.track::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.fill{position:absolute;top:0;bottom:0;border-radius:3px}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+
+.daycell{font-size:12px;border-radius:5px;padding:2px 3px;display:inline-block;min-width:34px;text-align:center}
+.daycell.start{background:color-mix(in srgb,var(--good) 22%,transparent)}
+.daycell.sit{background:color-mix(in srgb,var(--warn) 25%,transparent);text-decoration:line-through}
+.daycell.past{opacity:.4}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
+.kpi{background:var(--bg);border-radius:8px;padding:6px 8px}
+.kpi span{display:block;font-family:var(--display);font-weight:600;color:var(--muted);font-size:13px}
+.kpi b{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.verdict{border-left:5px solid var(--muted);padding:8px 12px;background:var(--bg);border-radius:6px}
+.verdict.good{border-color:var(--good)} .verdict.bad{border-color:var(--bad)}
+.verdict b{font-family:var(--display);font-size:22px;text-transform:uppercase;display:block}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+details p{font-size:13px;color:var(--muted);max-width:65ch;margin-top:6px}
+@media (prefers-reduced-motion:no-preference){.fill{transition:width .2s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>NBA Fantasy patarėjas</h1>
+      <p id="meta">9 kategorijų H2H · kraunami duomenys…</p>
+    </div>
+    <button class="btn" id="btnLeague" type="button" aria-expanded="false" aria-controls="league">Lygos nustatymai</button>
+  </header>
+
+  <section id="league" class="panel stack" hidden>
+    <div class="fields">
+      <label class="f" for="inTeams">Komandų lygoje<input id="inTeams" type="number" min="4" max="20" step="1"></label>
+      <label class="f" for="inRoster">Žaidėjų komandoje<input id="inRoster" type="number" min="8" max="20" step="1"></label>
+      <label class="f" for="inSlots">Startinių vietų per dieną<input id="inSlots" type="number" min="5" max="15" step="1"></label>
+    </div>
+    <div class="rowf">
+      <button class="btn small danger" id="btnReset" type="button">Išvalyti mano komandą ir žymes</button>
+    </div>
+    <details>
+      <summary>Kaip skaičiuojama vertė</summary>
+      <p>Kiekvienai iš 9 kategorijų skaičiuojamas z balas: kiek žaidėjo vidurkis per rungtynes skiriasi nuo tipinio lygos žaidėjo (imama tiek geriausių žaidėjų, kiek telpa lygoje: komandos × vietos). FG% ir FT% sveriami pagal metimų kiekį, todėl daug metantis žaidėjas veikia stipriau. Klaidos (TO) skaičiuojamos atvirkščiai. Vertė yra neišjungtų kategorijų z balų suma. Skaičiai remiasi tik šio sezono vidurkiais, traumų naujienos neįtrauktos, todėl žymą „mažai žaidė“ tikrink pats.</p>
+    </details>
+  </section>
+
+  <div class="punt">
+    <span class="small muted">Skaičiuojamos kategorijos. Paspausk, kad išjungtum (punt), ir visi reitingai persiskaičiuos.</span>
+    <div class="chips" id="punt"></div>
+  </div>
+
+  <nav class="tabs" aria-label="Skyriai">
+    <a href="#reitingai">Reitingai</a>
+    <a href="#komanda">Komanda</a>
+    <a href="#laisvi">Laisvi</a>
+    <a href="#savaite">Savaitė</a>
+    <a href="#mainai">Mainai</a>
+  </nav>
+
+  <div id="loadErr" class="warnbox" hidden></div>
+  <div id="stale" class="warnbox" hidden style="margin-bottom:12px"></div>
+
+  <main>
+    <section id="v-reitingai" class="stack">
+      <div class="rowf">
+        <input id="rq" type="search" placeholder="Ieškoti žaidėjo arba komandos (pvz. LAL)" autocomplete="off" style="flex:1 1 220px">
+        <select id="rshow" style="flex:0 0 auto;width:auto" aria-label="Ką rodyti langeliuose">
+          <option value="raw">Vidurkiai</option>
+          <option value="z">Z balai</option>
+        </select>
+      </div>
+      <div class="chips" id="rpos"></div>
+      <div class="chips" id="rsort"></div>
+      <p class="small muted" id="rhint"></p>
+      <div class="scroll"><table id="rtable"></table></div>
+      <button class="btn" id="rmore" type="button">Rodyti daugiau</button>
+    </section>
+
+    <section id="v-komanda" class="stack" hidden>
+      <div class="panel stack">
+        <h2>Mano komanda <span class="muted" id="tcount"></span></h2>
+        <div class="pick" id="tpick"></div>
+        <div class="list" id="tlist"></div>
+      </div>
+      <div class="panel stack" id="tprofile"></div>
+      <div class="panel stack" id="savebox">
+        <h2>Išsaugojimas</h2>
+        <p class="small" id="sync"></p>
+        <label class="f" for="codeOut">Komandos kodas. Jame telpa visa tavo komanda, žymės ir nustatymai.
+          <textarea id="codeOut" readonly rows="3"></textarea></label>
+        <div class="rowf"><button class="btn small" id="btnCopy" type="button">Kopijuoti kodą</button><span class="small muted" id="copyMsg" role="status"></span></div>
+        <div class="rowf"><input id="codeIn" type="search" placeholder="Įklijuok anksčiau nukopijuotą kodą" aria-label="Įklijuok komandos kodą" autocomplete="off" style="flex:1 1 200px"><button class="btn small primary" id="btnLoad" type="button">Įkelti komandą</button></div>
+        <p class="small" id="loadMsg" role="status"></p>
+      </div>
+    </section>
+
+    <section id="v-laisvi" class="stack" hidden>
+      <div class="panel stack">
+        <h2>Laisvi agentai</h2>
+        <div class="rowf">
+          <label class="f" for="wskip" style="flex:1 1 150px">Praleisti reitingo top N (tikriausiai užimti)<input id="wskip" type="number" min="0" max="300" step="5"></label>
+          <label class="f" for="wweek" style="flex:1 1 150px">Savaitė<select id="wweek"></select></label>
+        </div>
+        <div class="chips" id="wmode"></div>
+        <p class="small muted" id="whint"></p>
+      </div>
+      <div class="panel"><div class="list" id="wlist"></div></div>
+    </section>
+
+    <section id="v-savaite" class="stack" hidden>
+      <div class="panel stack">
+        <h2>Savaitės sudėtis</h2>
+        <div class="rowf">
+          <label class="f" for="sweek" style="flex:1 1 180px">Savaitė<select id="sweek"></select></label>
+          <label class="rowf small" for="sfrom" style="flex:1 1 180px"><input id="sfrom" type="checkbox"> Skaičiuoti tik likusias dienas</label>
+        </div>
+        <div id="ssummary" class="stack"></div>
+      </div>
+      <div class="scroll"><table id="sgrid"></table></div>
+      <div class="panel stack" id="steams"></div>
+    </section>
+
+    <section id="v-mainai" class="stack" hidden>
+      <div class="two">
+        <div class="panel stack">
+          <h3>Atiduodu</h3>
+          <div class="pick" id="gpick"></div>
+          <div class="list" id="glist"></div>
+        </div>
+        <div class="panel stack">
+          <h3>Gaunu</h3>
+          <div class="pick" id="rpick"></div>
+          <div class="list" id="rlist"></div>
+        </div>
+      </div>
+      <div class="panel stack" id="tresult"></div>
+    </section>
+  </main>
+</div>
+
+<script id="core">
+/* ---------- Pure logic: no DOM here ---------- */
+const CATS=[{k:'pts',l:'PTS'},{k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'tpm',l:'3PM'},{k:'fg',l:'FG%'},{k:'ft',l:'FT%'},{k:'tov',l:'TO'}];
+function norm(s){return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}
+function parsePlayers(csv){
+  const out=[];
+  csv.trim().split(/\r?\n/).slice(1).forEach(line=>{
+    const c=line.split(','); if(c.length<18) return;
+    const n=i=>parseFloat(c[i])||0;
+    out.push({name:c[0],key:norm(c[0]),team:c[2],pos:c[3],g:n(4),gs:n(5),mp:n(6),fgm:n(7),fga:n(8),tpm:n(9),ftm:n(10),fta:n(11),reb:n(12),ast:n(13),stl:n(14),blk:n(15),tov:n(16),pts:n(17)});
+  });
+  return out;
+}
+function rawCat(p,k,lg){
+  if(k==='fg') return p.fgm-lg.fg*p.fga;
+  if(k==='ft') return p.ftm-lg.ft*p.fta;
+  if(k==='tov') return -p.tov;
+  return p[k];
+}
+function computeValues(players,poolSize,minG){
+  const elig=players.filter(p=>p.g>=minG);
+  let pool=elig.slice().sort((a,b)=>b.mp-a.mp).slice(0,poolSize);
+  let lg={},mean={},sd={};
+  for(let it=0;it<4;it++){
+    const sum=k=>pool.reduce((a,p)=>a+p[k],0);
+    lg={fg:sum('fgm')/sum('fga'),ft:sum('ftm')/sum('fta')};
+    mean={};sd={};
+    CATS.forEach(({k})=>{
+      const v=pool.map(p=>rawCat(p,k,lg));
+      const m=v.reduce((a,b)=>a+b,0)/v.length;
+      const vr=v.reduce((a,b)=>a+(b-m)*(b-m),0)/v.length;
+      mean[k]=m;sd[k]=Math.sqrt(vr)||1;
+    });
+    players.forEach(p=>{p.z={};let t=0;CATS.forEach(({k})=>{p.z[k]=(rawCat(p,k,lg)-mean[k])/sd[k];t+=p.z[k];});p.z9=t;});
+    pool=elig.slice().sort((a,b)=>b.z9-a.z9).slice(0,poolSize);
+  }
+  return {lg,mean,sd,pool};
+}
+function total(p,punt){let t=0;CATS.forEach(({k})=>{if(!punt.includes(k))t+=p.z[k];});return t;}
+function parseSchedule(csv){
+  const byDate={};
+  csv.trim().split(/\r?\n/).slice(1).forEach(line=>{
+    const i=line.indexOf(','); if(i<0) return;
+    const d=line.slice(0,i).trim(), g=line.slice(i+1).trim();
+    byDate[d]=g?g.split(/\s+/).map(x=>x.split('@')):[];
+  });
+  return byDate;
+}
+function addDays(iso,n){const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+function mondayOf(iso){const d=new Date(iso+'T00:00:00Z');return addDays(iso,-((d.getUTCDay()+6)%7));}
+function buildWeeks(byDate){
+  const set=new Set(Object.keys(byDate).map(mondayOf));
+  return [...set].sort().map(m=>({start:m,days:Array.from({length:7},(_,i)=>addDays(m,i))}));
+}
+function teamGames(byDate,days){
+  const out={};
+  days.forEach(d=>(byDate[d]||[]).forEach(([a,h])=>{
+    (out[a]=out[a]||[]).push({date:d,opp:h,home:false});
+    (out[h]=out[h]||[]).push({date:d,opp:a,home:true});
+  }));
+  return out;
+}
+function weekPlan(roster,tg,days,slots,valFn){
+  const starts=new Map(roster.map(p=>[p.name,[]])), sits=new Map(roster.map(p=>[p.name,[]])), perDay={};
+  days.forEach(d=>{
+    const playing=roster.filter(p=>(tg[p.team]||[]).some(g=>g.date===d)).sort((a,b)=>valFn(b)-valFn(a));
+    perDay[d]=playing.length;
+    playing.forEach((p,i)=>(i<slots?starts:sits).get(p.name).push(d));
+  });
+  return {starts,sits,perDay};
+}
+function projectTotals(roster,starts){
+  const t={pts:0,reb:0,ast:0,stl:0,blk:0,tpm:0,tov:0,fgm:0,fga:0,ftm:0,fta:0};
+  let games=0;
+  roster.forEach(p=>{const n=(starts.get(p.name)||[]).length;games+=n;Object.keys(t).forEach(k=>{t[k]+=p[k]*n;});});
+  t.games=games;t.fg=t.fga?t.fgm/t.fga:0;t.ft=t.fta?t.ftm/t.fta:0;
+  return t;
+}
+function tradeEval(give,get,repl,punt){
+  const d={};let tot=0,up=0,down=0;
+  CATS.forEach(({k})=>{
+    const v=get.reduce((a,p)=>a+p.z[k],0)-give.reduce((a,p)=>a+p.z[k],0)+(give.length-get.length)*repl[k];
+    d[k]=v;
+    if(!punt.includes(k)){tot+=v;if(v>0.15)up++;else if(v<-0.15)down++;}
+  });
+  return {d,tot,up,down};
+}
+function fitWeights(roster,punt){
+  const w={};CATS.forEach(({k})=>{w[k]=punt.includes(k)?0:1;});
+  if(!roster.length) return w;
+  const avg=CATS.filter(c=>!punt.includes(c.k)).map(({k})=>({k,v:roster.reduce((a,p)=>a+p.z[k],0)/roster.length})).sort((a,b)=>a.v-b.v);
+  avg.slice(0,3).forEach(x=>{w[x.k]=1.5;});
+  return w;
+}
+function fitScore(p,w){let t=0;CATS.forEach(({k})=>{t+=p.z[k]*w[k];});return t;}
+</script>
+
+<script>
+/* ---------- Page ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='nba-fantasy-patarejas-v1';
+const VIEWS=['reitingai','komanda','laisvi','savaite','mainai'];
+const MONTHS=['saus.','vas.','kov.','bal.','geg.','birž.','liep.','rugp.','rugs.','spal.','lapkr.','gruod.'];
+const WD=['Pr','An','Tr','Kt','Pn','Št','Sk'];
+
+let P=[],byName=new Map(),SCHED={},WEEKS=[],META={},REPL={},MINE=[],W={};
+const S={teams:12,roster:13,slots:10,punt:[],mine:[],taken:[],skipTop:null,ts:0};
+const U={q:'',pos:'all',sort:'val',show:'raw',limit:60,open:null,week:null,fromToday:true,wmode:'long',give:[],get:[]};
+
+const etToday=()=>new Date(Date.now()-5*3600e3).toISOString().slice(0,10);
+const fmtD=iso=>MONTHS[+iso.slice(5,7)-1]+' '+(+iso.slice(8,10));
+const sgn=(v,d=1)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
+const st=p=>S.mine.includes(p.name)?'mine':S.taken.includes(p.name)?'taken':'free';
+const skipTop=()=>S.skipTop==null?S.teams*(S.roster-3):S.skipTop;
+function heat(z){const a=Math.round(Math.min(Math.abs(z),3)/3*60);return 'background:color-mix(in srgb,var(--'+(z>=0?'good':'bad')+') '+a+'%,transparent)';}
+function rawTxt(p,k){
+  if(k==='fg') return p.fga?(p.fgm/p.fga*100).toFixed(1):'–';
+  if(k==='ft') return p.fta?(p.ftm/p.fta*100).toFixed(1):'–';
+  return p[k].toFixed(1);
+}
+function riskTag(p){return p.avail<0.6?'<b class="tag risk">mažai žaidė '+p.g+'/'+p.tg+'</b>':'';}
+function stTag(p){const s=st(p);return s==='mine'?'<b class="tag mine">mano</b>':s==='taken'?'<b class="tag">užimtas</b>':'';}
+function sub(p){return esc(p.team)+' · '+esc(p.pos)+' · '+p.g+' r.';}
+
+/* ----- state ----- */
+function applyState(d){
+  [['teams',4,20],['roster',8,20],['slots',5,15]].forEach(([k,lo,hi])=>{if(Number.isFinite(d[k]))S[k]=Math.max(lo,Math.min(hi,Math.round(d[k])));});
+  S.punt=Array.isArray(d.punt)?d.punt.filter(k=>CATS.some(c=>c.k===k)):[];
+  S.mine=Array.isArray(d.mine)?d.mine.filter(n=>typeof n==='string'):[];
+  S.taken=Array.isArray(d.taken)?d.taken.filter(n=>typeof n==='string'):[];
+  S.skipTop=Number.isFinite(d.skipTop)?d.skipTop:null;
+  S.ts=d.ts||0;
+}
+let dbDoc=null,saving=Promise.resolve(),saveTimer=null,storageOK=false,cloudOK=false;
+try{localStorage.setItem(KEY+'-probe','1');storageOK=localStorage.getItem(KEY+'-probe')==='1';localStorage.removeItem(KEY+'-probe');}catch(e){storageOK=false;}
+function showSync(){
+  const el=$('#sync');
+  el.className='small'+(cloudOK||storageOK?'':' neg');
+  el.textContent=cloudOK?'Komanda saugoma tavo Claude paskyroje, todėl ją matysi visuose savo įrenginiuose.'
+    :storageOK?'Komanda saugoma šioje naršyklėje. Kai kurios naršyklės ir programėlės šiuos duomenis išvalo uždarius puslapį, o kitame įrenginyje jų nebus, todėl pasilik kodą žemiau.'
+    :'Ši naršyklė neleidžia puslapiui nieko išsaugoti. Uždarius puslapį komanda dings: nusikopijuok kodą žemiau ir kitą kartą jį įklijuok.';
+}
+function cloudSave(){
+  if(!dbDoc) return;
+  const doc=dbDoc,body=JSON.parse(JSON.stringify(S));
+  saving=saving.then(()=>doc.set(body)).then(()=>{cloudOK=true;showSync();},e=>{cloudOK=false;if(e&&e.code!=='unavailable'&&e.code!=='resource_exhausted')dbDoc=null;showSync();});
+}
+function persist(){
+  S.ts=Date.now();
+  const str=JSON.stringify(S);
+  try{localStorage.setItem(KEY,str);storageOK=localStorage.getItem(KEY)===str;}catch(e){storageOK=false;}
+  clearTimeout(saveTimer);saveTimer=setTimeout(cloudSave,900);
+  showSync();
+}
+function encodeState(){
+  const o={v:1,t:S.teams,r:S.roster,s:S.slots,p:S.punt,m:S.mine,k:S.taken,x:S.skipTop};
+  let bin='';new TextEncoder().encode(JSON.stringify(o)).forEach(b=>{bin+=String.fromCharCode(b);});
+  return 'NBAF1.'+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function decodeState(code){
+  const m=/NBAF1\.([A-Za-z0-9_-]+)/.exec(String(code||''));
+  if(!m) return null;
+  try{
+    let b=m[1].replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+    const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0))));
+    if(!o||o.v!==1) return null;
+    return {teams:o.t,roster:o.r,slots:o.s,punt:o.p,mine:o.m,taken:o.k,skipTop:o.x,ts:Date.now()};
+  }catch(e){return null;}
+}
+async function initCloud(){
+  try{
+    if(!window.claude||typeof window.claude.use!=='function') return;
+    const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    if(!db||!user) return;
+    const uid=await user.id(); if(!uid) return;
+    const doc=db.doc('data/users/'+uid+'/state');
+    const snap=await doc.get();
+    dbDoc=doc;
+    const d=snap.exists?snap.data():null;
+    if(d){cloudOK=true;}
+    if(d&&(d.ts||0)>(S.ts||0)){applyState(d);try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} syncInputs();renderAll();}
+    else if(S.ts&&(!d||(d.ts||0)<S.ts)) cloudSave();
+    showSync();
+  }catch(e){showSync();}
+}
+
+/* ----- derived ----- */
+function recompute(){
+  computeValues(P,S.teams*S.roster,3);
+  P.forEach(p=>{p.val=total(p,S.punt);});
+  const sorted=P.slice().sort((a,b)=>b.val-a.val);
+  sorted.forEach((p,i)=>{p.rank=i+1;});
+  const n=S.teams*S.roster, band=sorted.filter(p=>p.g>=3).slice(n,n+15);
+  REPL={};CATS.forEach(({k})=>{REPL[k]=band.length?band.reduce((a,p)=>a+p.z[k],0)/band.length:0;});
+  const tg={};P.forEach(p=>{tg[p.team]=Math.max(tg[p.team]||0,p.g);});
+  P.forEach(p=>{p.tg=tg[p.team];p.avail=p.tg?p.g/p.tg:1;});
+  MINE=S.mine.map(n=>byName.get(n)).filter(Boolean);
+  W=fitWeights(MINE,S.punt);
+  P.forEach(p=>{p.fit=fitScore(p,W);});
+}
+function curWeek(){return WEEKS.find(w=>w.start===U.week)||WEEKS[0];}
+function activeDays(w){const t=etToday();return w.days.filter(d=>!U.fromToday||d>=t);}
+function weakCats(){return CATS.filter(c=>W[c.k]===1.5).map(c=>c.l);}
+
+/* ----- shared controls ----- */
+function chipRow(el,items,cur,onPick,cls){
+  el.innerHTML=items.map(([v,l])=>'<button type="button" class="chip '+(cls||'')+'" data-v="'+esc(v)+'" aria-pressed="'+(Array.isArray(cur)?cur.includes(v):cur===v)+'">'+esc(l)+'</button>').join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(b)onPick(b.dataset.v);};
+}
+function picker(el,placeholder,onPick,exclude){
+  el.innerHTML='<input type="search" id="'+el.id+'-q" placeholder="'+esc(placeholder)+'" autocomplete="off" aria-label="'+esc(placeholder)+'"><div class="sug"></div>';
+  const inp=el.querySelector('input'),sug=el.querySelector('.sug');
+  inp.addEventListener('input',()=>{
+    const q=norm(inp.value.trim());
+    if(q.length<2){sug.innerHTML='';return;}
+    const hits=P.filter(p=>p.key.includes(q)&&!(exclude&&exclude(p))).sort((a,b)=>a.rank-b.rank).slice(0,7);
+    sug.innerHTML=hits.map(p=>'<button type="button" data-n="'+esc(p.name)+'"><span><b>'+esc(p.name)+'</b> <span class="muted small">'+sub(p)+'</span></span><span class="muted small">#'+p.rank+'</span></button>').join('')||'<p class="small muted">Tokio žaidėjo duomenyse nėra.</p>';
+  });
+  sug.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=byName.get(b.dataset.n);inp.value='';sug.innerHTML='';if(p)onPick(p);});
+}
+function setMine(p,on){
+  S.mine=S.mine.filter(n=>n!==p.name);S.taken=S.taken.filter(n=>n!==p.name);
+  if(on)S.mine.push(p.name);
+  persist();renderAll();
+}
+function setTaken(p,on){
+  S.mine=S.mine.filter(n=>n!==p.name);S.taken=S.taken.filter(n=>n!==p.name);
+  if(on)S.taken.push(p.name);
+  persist();renderAll();
+}
+function weekOptions(sel){
+  sel.innerHTML=WEEKS.map(w=>'<option value="'+w.start+'">'+fmtD(w.days[0])+' – '+fmtD(w.days[6])+'</option>').join('');
+  sel.value=curWeek().start;
+}
+
+/* ----- Reitingai ----- */
+function renderRank(){
+  chipRow($('#rpos'),[['all','Visi'],['PG','PG'],['SG','SG'],['SF','SF'],['PF','PF'],['C','C'],['free','Tik laisvi']],U.pos,v=>{U.pos=v;U.limit=60;renderRank();});
+  chipRow($('#rsort'),[['val','Pagal vertę'],['fit','Pagal naudą mano komandai']],U.sort,v=>{U.sort=v;renderRank();});
+  const weak=weakCats();
+  $('#rhint').textContent=MINE.length
+    ?'Nauda komandai: tavo silpniausios kategorijos ('+weak.join(', ')+') sveriamos 1,5 karto. Paspausk eilutę, kad pažymėtum žaidėją.'
+    :'Paspausk eilutę, kad pridėtum žaidėją į savo komandą arba pažymėtum, kad jį paėmė kiti. Tinka ir draftui: žymėk paimtus, o sąrašas rodys geriausius likusius.';
+  const q=norm(U.q.trim());
+  let rows=P.filter(p=>(!q||p.key.includes(q)||p.team.toLowerCase()===q)&&(U.pos==='all'||(U.pos==='free'?st(p)==='free':p.pos===U.pos)));
+  const key=U.sort;
+  rows.sort((a,b)=>key==='val'?b.val-a.val:key==='fit'?b.fit-a.fit:b.z[key]-a.z[key]);
+  const shown=rows.slice(0,U.limit);
+  let h='<thead><tr><th class="rk">#</th><th class="nm">Žaidėjas</th><th>'+(key==='fit'?'Nauda':'Vertė')+'</th>'+CATS.map(c=>'<th><button type="button" data-sort="'+c.k+'" aria-pressed="'+(key===c.k)+'"'+(S.punt.includes(c.k)?' style="text-decoration:line-through"':'')+'>'+c.l+'</button></th>').join('')+'</tr></thead><tbody>';
+  shown.forEach(p=>{
+    h+='<tr class="row" data-n="'+esc(p.name)+'"><td class="rk">'+p.rank+'</td><th class="nm" scope="row"><span class="pn">'+esc(p.name)+stTag(p)+'</span><span class="sub">'+sub(p)+riskTag(p)+'</span></th><td class="val">'+(key==='fit'?p.fit:p.val).toFixed(1)+'</td>';
+    CATS.forEach(({k})=>{h+='<td><span class="hc" style="'+heat(p.z[k])+'">'+(U.show==='z'?p.z[k].toFixed(1):rawTxt(p,k))+'</span></td>';});
+    h+='</tr>';
+    if(U.open===p.name){
+      const s=st(p);
+      h+='<tr class="detail"><td colspan="12"><div class="dbox"><span class="small">Sužaidė '+p.g+' iš '+p.tg+' komandos rungtynių · '+p.mp.toFixed(1)+' min · metimai '+p.fgm.toFixed(1)+'/'+p.fga.toFixed(1)+' · baudos '+p.ftm.toFixed(1)+'/'+p.fta.toFixed(1)+'</span><div class="rowf">'
+        +(s==='mine'?'<button class="btn small" data-act="unmine" type="button">Išimti iš mano komandos</button>':'<button class="btn small primary" data-act="mine" type="button">Į mano komandą</button>')
+        +(s==='taken'?'<button class="btn small" data-act="untaken" type="button">Atžymėti, jis laisvas</button>':'<button class="btn small" data-act="taken" type="button">Paėmė kiti</button>')
+        +'</div></div></td></tr>';
+    }
+  });
+  if(!shown.length) h+='<tr><td colspan="12" style="text-align:left">Pagal šią paiešką žaidėjų nerasta.</td></tr>';
+  $('#rtable').innerHTML=h+'</tbody>';
+  $('#rmore').hidden=rows.length<=U.limit;
+}
+$('#rtable').addEventListener('click',e=>{
+  const sb=e.target.closest('[data-sort]');
+  if(sb){U.sort=U.sort===sb.dataset.sort?'val':sb.dataset.sort;renderRank();return;}
+  const act=e.target.closest('[data-act]');
+  if(act){
+    const p=byName.get(U.open);if(!p)return;
+    const a=act.dataset.act;
+    if(a==='mine')setMine(p,true);else if(a==='unmine')setMine(p,false);else if(a==='taken')setTaken(p,true);else setTaken(p,false);
+    return;
+  }
+  const tr=e.target.closest('tr.row');
+  if(tr){U.open=U.open===tr.dataset.n?null:tr.dataset.n;renderRank();}
+});
+$('#rq').addEventListener('input',e=>{U.q=e.target.value;U.limit=60;renderRank();});
+$('#rshow').addEventListener('change',e=>{U.show=e.target.value;renderRank();});
+$('#rmore').addEventListener('click',()=>{U.limit+=60;renderRank();});
+
+/* ----- Komanda ----- */
+function renderTeam(){
+  $('#tcount').textContent=MINE.length+' / '+S.roster;
+  const list=MINE.slice().sort((a,b)=>b.val-a.val);
+  $('#tlist').innerHTML=list.length?list.map(p=>'<div class="item"><div class="who"><b>'+esc(p.name)+'</b><span>'+sub(p)+' · reitinge #'+p.rank+' '+riskTag(p)+'</span></div><div class="rowf"><span class="num '+(p.val>=0?'pos':'neg')+'">'+sgn(p.val)+'</span><button class="btn small" type="button" data-rm="'+esc(p.name)+'" aria-label="Išimti '+esc(p.name)+'">Išimti</button></div></div>').join('')
+    :'<p class="muted">Komanda dar tuščia. Įrašyk žaidėjo pavardę viršuje arba pridėk jį iš reitingų. Kol nesi lygoje, čia gali susidėlioti bandomąją komandą ir pažiūrėti jos stipriąsias puses.</p>';
+  const box=$('#tprofile');
+  if(!MINE.length){box.innerHTML='<h2>Kategorijų profilis</h2><p class="muted">Atsiras, kai pridėsi bent vieną žaidėją.</p>';return;}
+  const avg=CATS.map(c=>({c,v:MINE.reduce((a,p)=>a+p.z[c.k],0)/MINE.length,off:S.punt.includes(c.k)}));
+  let h='<h2>Kategorijų profilis</h2><p class="small muted">Vidutinis z balas vienam žaidėjui. Dešinėje nuo linijos esi stipresnis už tipinę komandą, kairėje silpnesnis.</p><div class="bars">';
+  avg.forEach(({c,v,off})=>{
+    const wdt=Math.min(Math.abs(v),1.5)/1.5*50;
+    h+='<span class="lab"'+(off?' style="text-decoration:line-through;color:var(--muted)"':'')+'>'+c.l+'</span><div class="track"><div class="fill" style="width:'+wdt.toFixed(1)+'%;'+(v>=0?'left:50%':'right:50%')+';background:var(--'+(v>=0?'good':'bad')+')"></div></div><span class="v '+(v>=0?'pos':'neg')+'">'+sgn(v,2)+'</span>';
+  });
+  h+='</div>';
+  const act=avg.filter(x=>!x.off).sort((a,b)=>b.v-a.v);
+  const strong=act.filter(x=>x.v>0.15).slice(0,3).map(x=>x.c.l), weak=act.slice().reverse().filter(x=>x.v<-0.15).slice(0,3);
+  const tips=[];
+  if(strong.length)tips.push('Stipriausios kategorijos: '+strong.join(', ')+'.');
+  if(weak.length){
+    tips.push('Silpniausios: '+weak.map(x=>x.c.l+' ('+sgn(x.v,2)+')').join(', ')+'.');
+    const worst=weak[0];
+    if(worst.v<-0.5)tips.push('Kategorija '+worst.c.l+' gerokai atsilieka. Arba ieškok jos skiltyje „Laisvi“, arba išjunk ją viršuje (punt) ir stiprink kitas aštuonias.');
+    else tips.push('Skiltis „Laisvi“ jau rikiuoja laisvus žaidėjus pagal tai, kiek jie pakelia šias kategorijas.');
+  }else tips.push('Aiškių skylių nėra: nė viena skaičiuojama kategorija nėra žemiau vidurkio.');
+  if(MINE.length<S.roster)tips.push('Komandoje dar '+(S.roster-MINE.length)+' laisvos vietos.');
+  const risky=MINE.filter(p=>p.avail<0.6);
+  if(risky.length)tips.push('Mažai žaidė: '+risky.map(p=>p.name+' ('+p.g+'/'+p.tg+')').join(', ')+'. Patikrink jų traumų būklę.');
+  box.innerHTML=h+'<div class="stack small">'+tips.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
+}
+$('#tlist').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){const p=byName.get(b.dataset.rm);if(p)setMine(p,false);}});
+
+/* ----- Laisvi ----- */
+function renderWaiver(){
+  $('#wskip').value=skipTop();
+  weekOptions($('#wweek'));
+  chipRow($('#wmode'),[['long','Ilgam laikui'],['week','Šiai savaitei (streaming)']],U.wmode,v=>{U.wmode=v;renderWaiver();});
+  const w=curWeek(),days=activeDays(w),tg=teamGames(SCHED,days);
+  const gcount=p=>(tg[p.team]||[]).length;
+  const drop=MINE.length?MINE.slice().sort((a,b)=>a.fit-b.fit)[0]:null;
+  let fa=P.filter(p=>st(p)==='free'&&p.rank>skipTop()&&p.g>=5);
+  const score=p=>U.wmode==='week'?p.fit*gcount(p):p.fit;
+  fa.sort((a,b)=>score(b)-score(a));
+  fa=fa.slice(0,20);
+  const weak=weakCats();
+  $('#whint').textContent=(drop?'Silpniausia tavo grandis: '+drop.name+' (nauda '+sgn(drop.fit)+'). ':'Pridėk savo komandą, ir sąrašas atsižvelgs į tavo silpnas kategorijas. ')
+    +(U.wmode==='week'?'Rikiuojama pagal naudą × rungtynių skaičių per '+(U.fromToday?'likusias savaitės dienas':'savaitę')+'. ':'Rikiuojama pagal naudą per vienas rungtynes. ')
+    +'Rodomi tik bent 5 rungtynes sužaidę žaidėjai.';
+  $('#wlist').innerHTML=fa.length?fa.map(p=>{
+    const helps=CATS.filter(c=>!S.punt.includes(c.k)&&p.z[c.k]>0.3).sort((a,b)=>p.z[b.k]*W[b.k]-p.z[a.k]*W[a.k]).slice(0,3).map(c=>c.l+' '+sgn(p.z[c.k]));
+    const d=drop?p.fit-drop.fit:null;
+    return '<div class="item"><div class="who"><b>'+esc(p.name)+' <span class="muted small">#'+p.rank+'</span></b><span>'+sub(p)+' · šią sav. '+gcount(p)+' r. '+riskTag(p)+'</span><span>'+(helps.length?'Padeda: '+esc(helps.join(', ')):'Nė vienos išskirtinės kategorijos')+(d!=null?' · vietoj '+esc(drop.name)+': <b class="'+(d>=0?'pos':'neg')+'">'+sgn(d)+'</b>':'')+'</span></div><div class="rowf"><span class="num '+(score(p)>=0?'pos':'neg')+'">'+sgn(score(p))+'</span><button class="btn small primary" type="button" data-add="'+esc(p.name)+'">Paimti</button></div></div>';
+  }).join(''):'<p class="muted">Pagal šiuos nustatymus laisvų žaidėjų nebeliko. Sumažink praleidžiamų top N skaičių.</p>';
+}
+$('#wlist').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){const p=byName.get(b.dataset.add);if(p)setMine(p,true);}});
+$('#wskip').addEventListener('change',e=>{const v=parseInt(e.target.value,10);S.skipTop=Number.isFinite(v)?Math.max(0,Math.min(300,v)):null;persist();renderWaiver();});
+$('#wweek').addEventListener('change',e=>{U.week=e.target.value;renderWaiver();});
+
+/* ----- Savaitė ----- */
+function renderWeek(){
+  weekOptions($('#sweek'));
+  const w=curWeek(),today=etToday();
+  const isCur=w.days[0]<=today&&today<=w.days[6];
+  $('#sfrom').checked=U.fromToday;$('#sfrom').disabled=!isCur;
+  const days=activeDays(w),tgAll=teamGames(SCHED,w.days),tg=teamGames(SCHED,days);
+  const roster=MINE.slice().sort((a,b)=>b.val-a.val);
+  const plan=weekPlan(roster,tg,days,S.slots,p=>p.val);
+  const sum=$('#ssummary');
+  if(!roster.length){
+    sum.innerHTML='<p class="muted">Pridėk žaidėjus skiltyje „Komanda“, ir čia matysi, kas kurią dieną žaidžia ir ką sodinti. Žemiau jau dabar matyti, kurios NBA komandos šią savaitę žaidžia daugiausiai.</p>';
+    $('#sgrid').innerHTML='';
+  }else{
+    const t=projectTotals(roster,plan.starts);
+    const sitLines=days.filter(d=>plan.perDay[d]>S.slots).map(d=>{
+      const out=roster.filter(p=>plan.sits.get(p.name).includes(d)).map(p=>p.name);
+      return WD[w.days.indexOf(d)]+' '+fmtD(d)+': žaidžia '+plan.perDay[d]+', telpa '+S.slots+'. Sodink: '+out.join(', ')+'.';
+    });
+    sum.innerHTML='<div class="kpis">'
+      +[['Startai',t.games],['PTS',t.pts.toFixed(0)],['REB',t.reb.toFixed(0)],['AST',t.ast.toFixed(0)],['STL',t.stl.toFixed(0)],['BLK',t.blk.toFixed(0)],['3PM',t.tpm.toFixed(0)],['FG%',(t.fg*100).toFixed(1)],['FT%',(t.ft*100).toFixed(1)],['TO',t.tov.toFixed(0)]].map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b>'+v+'</b></div>').join('')
+      +'</div><p class="small muted">Prognozė: sezono vidurkiai × startų skaičius per '+(U.fromToday&&isCur?'likusias dienas':'savaitę')+'. Sodinami silpniausi pagal vertę, pozicijų apribojimai neskaičiuojami.</p>'
+      +(sitLines.length?'<div class="stack small">'+sitLines.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>':'<p class="small">Nė vieną dieną žaidžiančių nėra daugiau nei startinių vietų, tad sodinti nieko nereikia.</p>');
+    let h='<thead><tr><th class="nm">Žaidėjas</th><th title="Rungtynės">R</th><th title="Startai">S</th>'+w.days.map((d,i)=>'<th>'+WD[i]+' '+(+d.slice(8))+'</th>').join('')+'</tr></thead><tbody>';
+    roster.forEach(p=>{
+      const gs=tgAll[p.team]||[];
+      h+='<tr><th class="nm" scope="row"><span class="pn">'+esc(p.name)+'</span><span class="sub">'+esc(p.team)+' · '+esc(p.pos)+' '+riskTag(p)+'</span></th><td>'+(tg[p.team]||[]).length+'</td><td class="val">'+plan.starts.get(p.name).length+'</td>';
+      w.days.forEach(d=>{
+        const g=gs.find(x=>x.date===d);
+        if(!g){h+='<td class="muted">·</td>';return;}
+        const cls=!days.includes(d)?'past':plan.sits.get(p.name).includes(d)?'sit':'start';
+        h+='<td><span class="daycell '+cls+'">'+(g.home?'':'@')+esc(g.opp)+'</span></td>';
+      });
+      h+='</tr>';
+    });
+    h+='<tr><th class="nm" scope="row"><span class="sub">Žaidžia / vietų</span></th><td></td><td></td>'+w.days.map(d=>days.includes(d)?'<td class="'+(plan.perDay[d]>S.slots?'neg':'')+'">'+plan.perDay[d]+'/'+S.slots+'</td>':'<td class="muted">–</td>').join('')+'</tr>';
+    $('#sgrid').innerHTML=h+'</tbody>';
+  }
+  const groups={};
+  [...new Set(P.map(p=>p.team))].sort().forEach(tm=>{const n=(tg[tm]||[]).length;(groups[n]=groups[n]||[]).push(tm);});
+  $('#steams').innerHTML='<h2>Kiek rungtynių žaidžia NBA komandos</h2><p class="small muted">'+fmtD(days[0]||w.days[0])+' – '+fmtD(w.days[6])+'. Daugiau rungtynių reiškia daugiau statistikos, todėl rinkdamasis tarp panašių žaidėjų imk iš viršutinės eilutės.</p>'
+    +Object.keys(groups).sort((a,b)=>b-a).map(n=>'<p><b class="num">'+n+'</b> <span class="small muted">r.</span> '+esc(groups[n].join(', '))+'</p>').join('')
+    +(META.note&&w.days.includes('2026-12-08')?'<p class="small muted">'+esc(META.note)+'</p>':'');
+}
+$('#sweek').addEventListener('change',e=>{U.week=e.target.value;renderWeek();});
+$('#sfrom').addEventListener('change',e=>{U.fromToday=e.target.checked;renderWeek();});
+
+/* ----- Mainai ----- */
+function renderTrade(){
+  const side=(names,el,attr)=>{
+    const ps=names.map(n=>byName.get(n)).filter(Boolean);
+    el.innerHTML=ps.length?ps.map(p=>'<div class="item"><div class="who"><b>'+esc(p.name)+'</b><span>'+sub(p)+' · #'+p.rank+' '+riskTag(p)+'</span></div><div class="rowf"><span class="num">'+sgn(p.val)+'</span><button class="btn small" type="button" data-'+attr+'="'+esc(p.name)+'" aria-label="Pašalinti '+esc(p.name)+'">×</button></div></div>').join(''):'<p class="muted small">Dar nieko nepridėta.</p>';
+    return ps;
+  };
+  const give=side(U.give,$('#glist'),'g'),get=side(U.get,$('#rlist'),'r');
+  const box=$('#tresult');
+  if(!give.length||!get.length){box.innerHTML='<h2>Mainų įvertinimas</h2><p class="muted">Pridėk bent po vieną žaidėją į abi puses. Pavyzdžiui, atiduodu Trae Young, gaunu Bam Adebayo.</p>';return;}
+  const r=tradeEval(give,get,REPL,S.punt);
+  const cls=r.tot>1?'good':r.tot<-1?'bad':'';
+  const head=r.tot>1?'Tau naudinga':r.tot<-1?'Tau nenaudinga':'Maždaug lygu';
+  let h='<h2>Mainų įvertinimas</h2><div class="verdict '+cls+'"><b>'+head+'</b><span>Bendra vertė '+sgn(r.tot)+' · pagerėja '+r.up+' kat., pablogėja '+r.down+' kat.</span></div><div class="bars">';
+  CATS.forEach(({k,l})=>{
+    const v=r.d[k],off=S.punt.includes(k),wdt=Math.min(Math.abs(v),3)/3*50;
+    h+='<span class="lab"'+(off?' style="text-decoration:line-through;color:var(--muted)"':'')+'>'+l+'</span><div class="track"><div class="fill" style="width:'+wdt.toFixed(1)+'%;'+(v>=0?'left:50%':'right:50%')+';background:var(--'+(v>=0?'good':'bad')+')"></div></div><span class="v '+(v>=0?'pos':'neg')+'">'+sgn(v,2)+'</span>';
+  });
+  h+='</div><div class="stack small">';
+  if(give.length!==get.length)h+='<p>Žaidėjų skaičius nelygus, todėl '+(give.length>get.length?'atsilaisvinusi vieta užpildoma':'prarandama vieta įvertinama')+' tipinio laisvo agento lygiu.</p>';
+  const risky=get.filter(p=>p.avail<0.6);
+  if(risky.length)h+='<p class="neg">Dėmesio: '+esc(risky.map(p=>p.name+' sužaidė tik '+p.g+' iš '+p.tg).join('; '))+'. Jų vidurkiai remiasi maža imtimi.</p>';
+  if(MINE.length){const weak=weakCats();const fix=weak.filter(l=>{const c=CATS.find(x=>x.l===l);return r.d[c.k]>0.15;});const hurt=weak.filter(l=>{const c=CATS.find(x=>x.l===l);return r.d[c.k]<-0.15;});
+    if(fix.length)h+='<p>Mainai pakelia tavo silpnas kategorijas: '+esc(fix.join(', '))+'.</p>';
+    if(hurt.length)h+='<p>Mainai dar labiau silpnina: '+esc(hurt.join(', '))+'.</p>';}
+  box.innerHTML=h+'</div>';
+}
+$('#glist').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){U.give=U.give.filter(n=>n!==b.dataset.g);renderTrade();}});
+$('#rlist').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){U.get=U.get.filter(n=>n!==b.dataset.r);renderTrade();}});
+
+/* ----- shell ----- */
+function curView(){const h=location.hash.replace('#','');return VIEWS.includes(h)?h:'reitingai';}
+function renderView(){
+  const v=curView();
+  VIEWS.forEach(n=>{$('#v-'+n).hidden=n!==v;});
+  document.querySelectorAll('.tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  if(!P.length) return;
+  if(v==='reitingai')renderRank();else if(v==='komanda')renderTeam();else if(v==='laisvi')renderWaiver();else if(v==='savaite')renderWeek();else renderTrade();
+}
+function renderPunt(){
+  chipRow($('#punt'),CATS.map(c=>[c.k,c.l]),CATS.map(c=>c.k).filter(k=>!S.punt.includes(k)),k=>{
+    if(S.punt.includes(k))S.punt=S.punt.filter(x=>x!==k);
+    else if(S.punt.length<6)S.punt.push(k);
+    persist();renderAll();
+  },'cat');
+}
+function renderAll(){if(P.length)recompute();renderPunt();renderView();$('#codeOut').value=encodeState();}
+$('#btnCopy').addEventListener('click',()=>{
+  const ta=$('#codeOut'),msg=$('#copyMsg');
+  const manual=()=>{ta.focus();ta.select();msg.textContent='Kodas pažymėtas. Nukopijuok jį ranka.';};
+  try{navigator.clipboard.writeText(ta.value).then(()=>{msg.textContent='Nukopijuota.';},manual);}catch(e){manual();}
+});
+$('#btnLoad').addEventListener('click',()=>{
+  const d=decodeState($('#codeIn').value),msg=$('#loadMsg');
+  if(!d){msg.className='small neg';msg.textContent='Kodas neatpažintas. Jis turi prasidėti NBAF1. ir būti nukopijuotas visas.';return;}
+  applyState(d);persist();syncInputs();$('#codeIn').value='';renderAll();
+  msg.className='small pos';msg.textContent='Komanda įkelta: '+S.mine.length+' žaidėjai, '+S.taken.length+' pažymėti kaip užimti.';
+});
+function syncInputs(){$('#inTeams').value=S.teams;$('#inRoster').value=S.roster;$('#inSlots').value=S.slots;}
+[['inTeams','teams',4,20],['inRoster','roster',8,20],['inSlots','slots',5,15]].forEach(([id,k,lo,hi])=>{
+  $('#'+id).addEventListener('change',e=>{const v=parseInt(e.target.value,10);if(Number.isFinite(v)){S[k]=Math.max(lo,Math.min(hi,v));}syncInputs();persist();renderAll();});
+});
+$('#btnLeague').addEventListener('click',()=>{const el=$('#league');el.hidden=!el.hidden;$('#btnLeague').setAttribute('aria-expanded',String(!el.hidden));});
+let resetArmed=false;
+$('#btnReset').addEventListener('click',()=>{
+  const b=$('#btnReset');
+  if(!resetArmed){resetArmed=true;b.textContent='Tikrai išvalyti? Paspausk dar kartą';setTimeout(()=>{resetArmed=false;b.textContent='Išvalyti mano komandą ir žymes';},4000);return;}
+  resetArmed=false;b.textContent='Išvalyti mano komandą ir žymes';
+  S.mine=[];S.taken=[];S.punt=[];S.skipTop=null;U.give=[];U.get=[];persist();renderAll();
+});
+window.addEventListener('hashchange',renderView);
+
+async function boot(){
+  try{const raw=localStorage.getItem(KEY);if(raw)applyState(JSON.parse(raw));}catch(e){}
+  syncInputs();renderPunt();renderView();showSync();
+  try{
+    const [pc,sc,mj]=await Promise.all([fetch('players.csv').then(r=>{if(!r.ok)throw new Error('players');return r.text();}),fetch('schedule.csv').then(r=>{if(!r.ok)throw new Error('schedule');return r.text();}),fetch('meta.json').then(r=>r.ok?r.json():{}).catch(()=>({}))]);
+    P=parsePlayers(pc);byName=new Map(P.map(p=>[p.name,p]));
+    SCHED=parseSchedule(sc);WEEKS=buildWeeks(SCHED);META=mj||{};
+  }catch(e){
+    const el=$('#loadErr');el.hidden=false;el.textContent='Nepavyko įkelti statistikos failų. Perkrauk puslapį ir pabandyk dar kartą.';
+    return;
+  }
+  const today=etToday();
+  U.week=(WEEKS.find(w=>w.days[6]>=today)||WEEKS[WEEKS.length-1]).start;
+  const asOf=META.statsAsOf||'';
+  const m=$('#meta');m.textContent='9 kategorijų H2H · '+P.length+' žaidėjai · statistika iki '+(asOf?fmtD(asOf):'?')+' · šaltinis: ';
+  if(META.sourceUrl&&/^https:\/\//.test(META.sourceUrl)){const a=document.createElement('a');a.href=META.sourceUrl;a.textContent=META.source||'šaltinis';a.rel='noopener';m.appendChild(a);}
+  if(asOf){
+    const age=Math.round((Date.parse(today)-Date.parse(asOf))/864e5), lastWeek=WEEKS[WEEKS.length-1];
+    const msgs=[];
+    if(age>10)msgs.push('Statistika '+age+' d. senumo.');
+    if(lastWeek&&lastWeek.days[6]<today)msgs.push('Tvarkaraštis baigėsi '+fmtD(lastWeek.days[6])+'.');
+    if(msgs.length){const el=$('#stale');el.hidden=false;el.textContent=msgs.join(' ')+' Automatinis atnaujinimas gali būti sustojęs.';}
+  }
+  picker($('#tpick'),'Pridėti žaidėją į komandą',p=>setMine(p,true),p=>S.mine.includes(p.name));
+  picker($('#gpick'),'Ką atiduodu',p=>{if(!U.give.includes(p.name)){U.give.push(p.name);U.get=U.get.filter(n=>n!==p.name);}renderTrade();},p=>U.give.includes(p.name));
+  picker($('#rpick'),'Ką gaunu',p=>{if(!U.get.includes(p.name)){U.get.push(p.name);U.give=U.give.filter(n=>n!==p.name);}renderTrade();},p=>U.get.includes(p.name));
+  renderAll();
+  initCloud();
+}
+boot();
+</script>
+</body>
+</html>
