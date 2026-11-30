@@ -5,7 +5,7 @@ Naudoja tik standartinę Python biblioteką. Jei duomenys nepraeina patikros,
 failai nekeičiami ir skriptas baigiasi klaida, kad svetainėje liktų senesni,
 bet teisingi skaičiai.
 """
-import csv, datetime as dt, io, json, os, re, sys, time, unicodedata, urllib.request
+import csv, datetime as dt, glob, io, json, os, re, sys, time, unicodedata, urllib.request
 from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -101,6 +101,11 @@ def fetch_doubles():
             raise ValueError("ESPN atsakyme nėra doubleDouble; raktai: %s; kategorijos: %s" % (
                 list(data.keys())[:12], [(c.get("name"), c.get("names", [])[:25]) for c in data.get("categories", [])]))
         i_dd, i_td = cat["names"].index("doubleDouble"), cat["names"].index("tripleDouble")
+        if page == 1:
+            print("ESPN statistikos laukai:", {c.get("name"): c.get("names") for c in data.get("categories", [])})
+            a0 = (data.get("athletes") or [{}])[0].get("athlete") or {}
+            print("ESPN žaidėjo laukai:", {k: a0.get(k) for k in ("displayName", "teamShortName", "teamName") if k in a0},
+                  "pozicija:", (a0.get("position") or {}).get("abbreviation"), "komandos:", [t.get("abbreviation") for t in a0.get("teams", [])][:2])
         for a in data.get("athletes", []):
             nm = (a.get("athlete") or {}).get("displayName", "")
             c = next((x for x in a.get("categories", []) if x.get("name") == cat["name"]), None)
@@ -111,6 +116,51 @@ def fetch_doubles():
         pages = (data.get("pagination") or {}).get("pages", 1)
         if page >= pages: break
         page += 1; time.sleep(1)
+    return out
+
+
+ESPN_INJ = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
+
+
+def fetch_injuries():
+    """Traumų sąrašas iš ESPN. Grąžina {vardo raktas: (būsena, grįžimo data)}."""
+    data = json.loads(fetch(ESPN_INJ))
+    out = {}
+    for team in data.get("injuries", []):
+        for it in team.get("injuries", []):
+            nm = (it.get("athlete") or {}).get("displayName", "")
+            st = str(it.get("status", "")).strip()
+            ret = str((it.get("details") or {}).get("returnDate", ""))[:10]
+            if nm and st: out[name_key(nm)] = (st, ret if re.fullmatch(r"\d{4}-\d{2}-\d{2}", ret) else "")
+    if not out:
+        raise ValueError("ESPN traumų atsakyme nieko nerasta; raktai: %s" % list(data.keys())[:10])
+    return out
+
+
+HIST_COLS = ["Player","G","MP","FG","FGA","3P","FT","FTA","ORB","DRB","TRB","AST","STL","BLK","TOV","PF","PTS","2P","DD2","TD3"]
+RECENT_STATS = [c for c in HIST_COLS if c not in ("Player", "G")]
+
+
+def recent_form(hist_dir, today, now):
+    """Paskutinių 7 ir 14 dienų vidurkiai: šiandienos sezono sumos minus senesnė kopija."""
+    files = sorted(glob.glob(os.path.join(hist_dir, "*.csv")))
+    out = []
+    for window in (7, 14):
+        limit = (today - dt.timedelta(days=window)).isoformat()
+        older = [f for f in files if os.path.basename(f)[:10] <= limit]
+        if not older: continue
+        base_file = older[-1]
+        if (today - dt.date.fromisoformat(os.path.basename(base_file)[:10])).days > window + 6: continue
+        old = {r["Player"]: r for r in csv.DictReader(open(base_file, encoding="utf-8"))}
+        for name, cur in now.items():
+            prev = old.get(name)
+            if not prev: continue
+            g = num(cur["G"]) - num(prev["G"])
+            if g < 1: continue
+            vals = [(num(cur[c]) - num(prev[c])) / g for c in RECENT_STATS if c not in ("DD2", "TD3")]
+            if any(v < -0.01 for v in vals): continue      # sumos sumažėjo: žaidėjas iškeistas ar duomenys pataisyti
+            out.append([name, window, "%g" % g] + ["%.2f" % v for v in vals]
+                       + ["%g" % max(0, num(cur["DD2"]) - num(prev["DD2"])), "%g" % max(0, num(cur["TD3"]) - num(prev["TD3"]))])
     return out
 
 
@@ -246,9 +296,46 @@ def main():
         print("Daugiausia dvigubų dublių:", [(r["Player"], r["DD2"], r["TD3"]) for r in top])
 
     write_csv(ppath, COLS, [[r.get(c, "") for c in COLS] for r in rows])
+
+    # Traumos. Nepavykus failas ištuštinamas, kad svetainė nerodytų pasenusių.
+    injuries_ok = False
+    inj_rows = []
+    try:
+        inj = fetch_injuries()
+        inj_rows = [[r["Player"], inj[name_key(r["Player"])][0], inj[name_key(r["Player"])][1]] for r in rows if name_key(r["Player"]) in inj]
+        injuries_ok = 3 <= len(inj_rows) <= 300
+        print("ESPN traumos: %d įrašų, sutapo %d; būsenos: %s" % (len(inj), len(inj_rows), sorted({x[1] for x in inj_rows})))
+    except Exception as e:   # noqa: BLE001
+        print("ESPN traumų gauti nepavyko: %s" % e)
+    write_csv(os.path.join(ROOT, "injuries.csv"), ["Player", "Status", "Return"], inj_rows if injuries_ok else [])
+
+    # Sezono sumų kopija formai skaičiuoti. Iš jų vėliau gaunami paskutinių 7 ir 14 dienų vidurkiai.
+    recent_ok = False
+    hist_dir = os.path.join(ROOT, "history")
+    try:
+        time.sleep(4)
+        tot = parse_players(fetch(BASE + "_totals.html"))
+        if len(tot) < 0.9 * len(rows) or max(num(r["PTS"]) for r in tot) < 100:
+            raise ValueError("sumų lentelė atrodo neteisinga (%d eilučių)" % len(tot))
+        ddmap = {r["Player"]: (r["DD2"], r["TD3"]) for r in rows}
+        now = {}
+        for r in tot:
+            r["DD2"], r["TD3"] = ddmap.get(r["Player"], ("", ""))
+            now[r["Player"]] = r
+        os.makedirs(hist_dir, exist_ok=True)
+        write_csv(os.path.join(hist_dir, today.isoformat() + ".csv"), HIST_COLS, [[r.get(c, "") for c in HIST_COLS] for r in tot])
+        for f in glob.glob(os.path.join(hist_dir, "*.csv")):
+            if os.path.basename(f)[:10] < (today - dt.timedelta(days=40)).isoformat(): os.remove(f)
+        rec = recent_form(hist_dir, today, now)
+        write_csv(os.path.join(ROOT, "recent.csv"), ["Player", "Window", "G"] + RECENT_STATS, rec)
+        recent_ok = bool(rec)
+        print("Sumų kopija įrašyta (%d žaidėjų); formos eilučių: %d" % (len(tot), len(rec)))
+    except Exception as e:   # noqa: BLE001
+        print("Sumų kopijos įrašyti nepavyko: %s" % e)
     meta = {"season": "%d-%02d" % (SEASON_END_YEAR - 1, SEASON_END_YEAR % 100),
             "statsAsOf": (today - dt.timedelta(days=1)).isoformat(), "scheduleThrough": through,
-            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok}
+            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok, "injuries": injuries_ok, "recent": recent_ok,
+            "historyFrom": min([os.path.basename(f)[:10] for f in glob.glob(os.path.join(hist_dir, "*.csv"))] or [""])}
     with open(mpath, "w", encoding="utf-8") as f: f.write(json.dumps(meta, ensure_ascii=False) + "\n")
     print("Atnaujinta: %d žaidėjai, tvarkaraštis iki %s" % (len(rows), through))
 
