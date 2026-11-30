@@ -141,6 +141,8 @@ details.info h3{margin-top:10px;font-size:15px}
 .salrow label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
 .salrow input{width:84px;padding:5px 8px}
 .salrow .est{font-size:13px;color:var(--muted);padding-bottom:6px}
+.numcap{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+.numcap small{font-size:11px;color:var(--muted);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -244,7 +246,7 @@ details.info h3{margin-top:10px;font-size:15px}
       <div class="panel stack">
         <h2>Laisvi agentai</h2>
         <div class="rowf">
-          <label class="f" for="wskip" style="flex:1 1 150px">Praleisti reitingo top N (tikriausiai užimti)<input id="wskip" type="number" min="0" max="600" step="5"></label>
+          <label class="f" for="wskip" style="flex:1 1 150px">Slėpti reitingo top N žaidėjų (jie tikriausiai jau kažkieno komandose)<input id="wskip" type="number" min="0" max="600" step="5"></label>
           <label class="f" for="wweek" style="flex:1 1 150px">Savaitė<select id="wweek"></select></label>
         </div>
         <div class="chips" id="wmode"></div>
@@ -733,16 +735,23 @@ function renderWaiver(){
   const score=p=>U.wmode==='week'?p.fit*gcount(p):p.fit;
   fa.sort((a,b)=>score(b)-score(a));
   fa=fa.slice(0,20);
-  const pts=MODE==='points', ci=capInfo();
-  $('#whint').textContent=(drop?'Silpniausia tavo grandis: '+drop.name+' ('+fmtV(drop.fit)+'). ':'Pridėk savo komandą, ir sąrašas lygins laisvus žaidėjus su tavo silpniausiu. ')
-    +(U.wmode==='week'?'Rikiuojama pagal '+(pts?'taškus':'naudą')+' × rungtynių skaičių per '+(U.fromToday?'likusias savaitės dienas':'savaitę')+'. ':'Rikiuojama pagal '+(pts?'taškus':'naudą')+' per vienas rungtynes. ')
-    +'Rodomi tik bent 5 rungtynes sužaidę žaidėjai.'
+  const pts=MODE==='points', ci=capInfo(), g=LG(), full=MINE.length>=g.roster;
+  const what=U.wmode==='week'?(pts?'taškai per šią savaitę (taškai per rungtynes × rungtynių skaičius)':'nauda per šią savaitę (nauda × rungtynių skaičius)'):(pts?'fantasy taškai per vienas rungtynes':'nauda tavo komandai per vienas rungtynes');
+  const unitShort=U.wmode==='week'?(pts?'tšk. šią sav.':'nauda šią sav.'):(pts?'tšk. per r.':'nauda');
+  const better=drop&&full?P.filter(p=>st(p)==='free'&&p.rank>skipTop()&&p.g>=5&&score(p)>score(drop)).length:0;
+  $('#whint').textContent='Skaičius dešinėje: '+what+'. '
+    +(!MINE.length?'Suvedus savo komandą, sąrašas parodys, kurie laisvi žaidėjai geresni už tavo silpniausią. '
+      :!full?'Komandoje yra laisvų vietų ('+(g.roster-MINE.length)+'), todėl gali imti nieko neišmesdamas. '
+      :better?'Tavo silpniausias žaidėjas yra '+drop.name+'. Už jį geresnių laisvų žaidėjų: '+better+'. '
+      :'Tavo silpniausias žaidėjas yra '+drop.name+', ir nė vienas laisvas žaidėjas už jį ne geresnis, tad keisti neverta. ')
+    +'Rodomi tik bent 5 rungtynes sužaidę žaidėjai, be reitingo top '+skipTop()+'.'
     +(ci?' Laisvas agentas gauna '+fmtM(ci.cap.min)+' $ kontraktą iki sezono pabaigos; tavo ribos likutis '+fmtM(ci.left)+' $.'+(drop&&salOf(drop)?' Išmetus '+drop.name+' riboje liks '+fmtM(salOf(drop)*ci.cap.dropKeep)+' $ per metus.':''):'');
   $('#wlist').innerHTML=fa.length?fa.map(p=>{
     const line=pts?'PTS '+p.pts.toFixed(1)+' · REB '+p.reb.toFixed(1)+' · AST '+p.ast.toFixed(1)+' · '+p.mp.toFixed(0)+' min'
       :(()=>{const hl=CATS.filter(c=>!LS().punt.includes(c.k)&&p.z[c.k]>0.3).sort((a,b)=>p.z[b.k]*W[b.k]-p.z[a.k]*W[a.k]).slice(0,3).map(c=>c.l+' '+sgn(p.z[c.k]));return hl.length?'Padeda: '+hl.join(', '):'Nė vienos išskirtinės kategorijos';})();
-    const d=drop?p.fit-drop.fit:null;
-    return '<div class="item"><div class="who"><b>'+esc(p.name)+' <span class="muted small">#'+p.rank+'</span></b><span>'+sub(p)+' · šią sav. '+gcount(p)+' r. '+riskTag(p)+'</span><span>'+esc(line)+(d!=null?' · vietoj '+esc(drop.name)+': <b class="'+(d>=0?'pos':'neg')+'">'+sgn(d)+'</b>':'')+'</span></div><div class="rowf"><span class="num">'+(pts?score(p).toFixed(1):sgn(score(p)))+'</span><button class="btn small primary" type="button" data-add="'+esc(p.name)+'">Paimti</button></div></div>';
+    const d=drop&&full?score(p)-score(drop):null;
+    const cmp=d==null?'':d>0?'<span><b class="pos">Geresnis už '+esc(drop.name)+': +'+d.toFixed(1)+' '+unitShort+'</b></span>':'<span class="muted">Silpnesnis už '+esc(drop.name)+': −'+Math.abs(d).toFixed(1)+' '+unitShort+'</span>';
+    return '<div class="item"><div class="who"><b>'+esc(p.name)+' <span class="muted small">#'+p.rank+'</span></b><span>'+sub(p)+' · šią sav. '+gcount(p)+' r. '+riskTag(p)+'</span><span>'+esc(line)+'</span>'+cmp+'</div><div class="rowf"><span class="numcap"><b class="num">'+(pts?score(p).toFixed(1):sgn(score(p)))+'</b><small>'+unitShort+'</small></span><button class="btn small primary" type="button" data-add="'+esc(p.name)+'">Paimti</button></div></div>';
   }).join(''):'<p class="muted">Pagal šiuos nustatymus laisvų žaidėjų nebeliko. Sumažink praleidžiamų top N skaičių.</p>';
 }
 $('#wlist').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){const p=byName.get(b.dataset.add);if(p)mark(p,'mine');}});
