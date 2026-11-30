@@ -91,32 +91,60 @@ def name_key(name):
     return ALIASES.get(key, key)
 
 
-def fetch_doubles():
-    """Dvigubi ir trigubi dubliai (sezono suma) iš ESPN. Grąžina {vardo raktas: (dd, td)}."""
+ESPN_TEAMS = {"BKN": "BRK", "CHA": "CHO", "PHX": "PHO", "GS": "GSW", "NO": "NOP", "NY": "NYK", "SA": "SAS", "UTAH": "UTA", "WSH": "WAS"}
+ESPN_FIELDS = {"G": "gamesPlayed", "MP": "avgMinutes", "PF": "avgFouls", "TRB": "avgRebounds", "DD2": "doubleDouble", "TD3": "tripleDouble",
+               "PTS": "avgPoints", "FG": "avgFieldGoalsMade", "FGA": "avgFieldGoalsAttempted", "3P": "avgThreePointFieldGoalsMade",
+               "3PA": "avgThreePointFieldGoalsAttempted", "FT": "avgFreeThrowsMade", "FTA": "avgFreeThrowsAttempted", "AST": "avgAssists",
+               "TOV": "avgTurnovers", "STL": "avgSteals", "BLK": "avgBlocks"}
+
+
+def fetch_espn():
+    """Visi ESPN žaidėjai: {vardo raktas: {mūsų stulpelis: reikšmė, "name", "team", "pos"}}."""
     out, page = {}, 1
     while page <= 6:
         data = json.loads(fetch(ESPN % (page, SEASON_END_YEAR)))
-        cat = next((c for c in data.get("categories", []) if "doubleDouble" in c.get("names", [])), None)
-        if cat is None:
-            raise ValueError("ESPN atsakyme nėra doubleDouble; raktai: %s; kategorijos: %s" % (
-                list(data.keys())[:12], [(c.get("name"), c.get("names", [])[:25]) for c in data.get("categories", [])]))
-        i_dd, i_td = cat["names"].index("doubleDouble"), cat["names"].index("tripleDouble")
-        if page == 1:
-            print("ESPN statistikos laukai:", {c.get("name"): c.get("names") for c in data.get("categories", [])})
-            a0 = (data.get("athletes") or [{}])[0].get("athlete") or {}
-            print("ESPN žaidėjo laukai:", {k: a0.get(k) for k in ("displayName", "teamShortName", "teamName") if k in a0},
-                  "pozicija:", (a0.get("position") or {}).get("abbreviation"), "komandos:", [t.get("abbreviation") for t in a0.get("teams", [])][:2])
+        where = {}
+        for c in data.get("categories", []):
+            for i, nm in enumerate(c.get("names", [])): where[nm] = (c.get("name"), i)
+        if "doubleDouble" not in where:
+            raise ValueError("ESPN atsakyme nėra doubleDouble; raktai: %s" % list(data.keys())[:12])
         for a in data.get("athletes", []):
-            nm = (a.get("athlete") or {}).get("displayName", "")
-            c = next((x for x in a.get("categories", []) if x.get("name") == cat["name"]), None)
-            if not nm or c is None: continue
-            vals = c.get("values") or c.get("totals") or []
-            try: out[name_key(nm)] = (float(vals[i_dd]), float(vals[i_td]))
-            except (IndexError, TypeError, ValueError): continue
+            ath = a.get("athlete") or {}
+            nm = ath.get("displayName", "")
+            cats = {c.get("name"): (c.get("values") or c.get("totals") or []) for c in a.get("categories", [])}
+            if not nm: continue
+            rec = {"name": nm, "team": ESPN_TEAMS.get(ath.get("teamShortName", ""), ath.get("teamShortName", "")),
+                   "pos": (ath.get("position") or {}).get("abbreviation", "")}
+            for col, field in ESPN_FIELDS.items():
+                cat, i = where.get(field, (None, 0))
+                try: rec[col] = float(cats[cat][i])
+                except (KeyError, IndexError, TypeError, ValueError): rec[col] = None
+            if rec["DD2"] is not None and rec["TD3"] is not None: out[name_key(nm)] = rec
         pages = (data.get("pagination") or {}).get("pages", 1)
         if page >= pages: break
         page += 1; time.sleep(1)
     return out
+
+
+def players_from_espn(espn, old_rows):
+    """Atsarginis kelias, kai Basketball-Reference neatsako: ESPN vidurkiai, o amžius, pozicija ir
+    atkovotų kamuolių dalijimas į puolimą ir gynybą paimami iš ankstesnio players.csv."""
+    old = {name_key(r["Player"]): r for r in old_rows}
+    rows = []
+    for key, e in espn.items():
+        if e["team"] not in TEAMS.values() or not e["G"] or any(e[c] is None for c in ("PTS", "FG", "FGA", "TRB", "AST")): continue
+        o = old.get(key, {})
+        share = num(o.get("ORB")) / num(o.get("TRB")) if num(o.get("TRB")) > 0 else 0.2
+        f1 = lambda v: "%.1f" % (v or 0)
+        r = {"Player": o.get("Player") or e["name"], "Age": o.get("Age", ""), "Team": e["team"],
+             "Pos": o.get("Pos") or {"G": "SG", "F": "SF", "C": "C"}.get(e["pos"], e["pos"] if e["pos"] in ("PG", "SG", "SF", "PF", "C") else "SF"),
+             "G": "%d" % e["G"], "GS": o.get("GS", ""), "DD2": "%g" % e["DD2"], "TD3": "%g" % e["TD3"],
+             "ORB": f1(e["TRB"] * share), "DRB": f1(e["TRB"] * (1 - share)),
+             "2P": f1(e["FG"] - (e["3P"] or 0)), "2PA": f1(e["FGA"] - (e["3PA"] or 0))}
+        for c in ("MP", "FG", "FGA", "3P", "3PA", "FT", "FTA", "TRB", "AST", "STL", "BLK", "TOV", "PF", "PTS"): r[c] = f1(e[c])
+        rows.append(r)
+    rows.sort(key=lambda r: -num(r["PTS"]))
+    return rows
 
 
 ESPN_INJ = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
@@ -229,10 +257,25 @@ def main():
     ppath, spath, mpath = (os.path.join(ROOT, f) for f in ("players.csv", "schedule.csv", "meta.json"))
     old_count = max(0, sum(1 for _ in open(ppath, encoding="utf-8")) - 1) if os.path.exists(ppath) else 0
 
-    rows = parse_players(fetch(BASE + "_per_game.html"))
-    errs = validate_players(rows, old_count)
-    if errs:
-        raise SystemExit("Statistika nepraėjo patikros, failai nekeičiami: " + "; ".join(errs))
+    try:
+        espn = fetch_espn()
+    except Exception as e:   # noqa: BLE001
+        print("ESPN duomenų gauti nepavyko: %s" % e); espn = {}
+    source, errs = "Basketball-Reference", []
+    try:
+        if os.environ.get("STATS_SOURCE") == "espn": raise RuntimeError("priverstinis atsarginis šaltinis")
+        rows = parse_players(fetch(BASE + "_per_game.html"))
+        errs = validate_players(rows, old_count)
+        if errs: raise RuntimeError("; ".join(errs))
+    except (Exception, SystemExit) as e:   # noqa: BLE001
+        print("Basketball-Reference nepavyko (%s), bandomas ESPN." % e)
+        old_rows = list(csv.DictReader(open(ppath, encoding="utf-8"))) if os.path.exists(ppath) else []
+        rows = players_from_espn(espn, old_rows)
+        errs = validate_players(rows, old_count) if rows else ["ESPN duomenų nėra"]
+        if errs:
+            raise SystemExit("Statistika nepraėjo patikros nė iš vieno šaltinio, failai nekeičiami: " + "; ".join(errs))
+        source = "ESPN"
+    print("Statistikos šaltinis: %s, %d žaidėjai" % (source, len(rows)))
 
     # Tvarkaraštis: nuo sezono pradžios (komandų pergalėms) iki dviejų mėnesių į priekį.
     # Jei nepavyksta, paliekami seni failai.
@@ -276,7 +319,8 @@ def main():
     # Dubliai iš ESPN. Jei nepavyksta, stulpeliai lieka tušti, o meta.json tai pažymi.
     doubles_ok = False
     try:
-        dd = fetch_doubles()
+        dd = {k: (v["DD2"], v["TD3"]) for k, v in espn.items()}
+        if not dd: raise ValueError("ESPN duomenų nėra")
         regular = [r for r in rows if num(r["G"]) >= 5]
         hit = sum(1 for r in regular if name_key(r["Player"]) in dd)
         print("ESPN dubliai: %d žaidėjų, sutapo %d iš %d" % (len(dd), hit, len(regular)))
@@ -314,6 +358,7 @@ def main():
     hist_dir = os.path.join(ROOT, "history")
     try:
         time.sleep(4)
+        if source != "Basketball-Reference": raise RuntimeError("pagrindinis šaltinis neatsako")
         tot = parse_players(fetch(BASE + "_totals.html"))
         if len(tot) < 0.9 * len(rows) or max(num(r["PTS"]) for r in tot) < 100:
             raise ValueError("sumų lentelė atrodo neteisinga (%d eilučių)" % len(tot))
@@ -334,7 +379,7 @@ def main():
         print("Sumų kopijos įrašyti nepavyko: %s" % e)
     meta = {"season": "%d-%02d" % (SEASON_END_YEAR - 1, SEASON_END_YEAR % 100),
             "statsAsOf": (today - dt.timedelta(days=1)).isoformat(), "scheduleThrough": through,
-            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok, "injuries": injuries_ok, "recent": recent_ok,
+            "source": source, "sourceUrl": BASE + "_per_game.html" if source != "ESPN" else "https://www.espn.com/nba/stats/player", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok, "injuries": injuries_ok, "recent": recent_ok,
             "historyFrom": min([os.path.basename(f)[:10] for f in glob.glob(os.path.join(hist_dir, "*.csv"))] or [""])}
     with open(mpath, "w", encoding="utf-8") as f: f.write(json.dumps(meta, ensure_ascii=False) + "\n")
     print("Atnaujinta: %d žaidėjai, tvarkaraštis iki %s" % (len(rows), through))
