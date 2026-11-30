@@ -143,6 +143,9 @@ details.info h3{margin-top:10px;font-size:15px}
 .salrow .est{font-size:13px;color:var(--muted);padding-bottom:6px}
 .numcap{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
 .numcap small{font-size:11px;color:var(--muted);white-space:nowrap}
+.tag.inj{border-color:var(--bad);color:var(--bad)}
+.daycell.out{opacity:.5;text-decoration:line-through;background:color-mix(in srgb,var(--bad) 18%,transparent)}
+input[type=file]{font-size:13px;max-width:100%}
 </style>
 </head>
 <body>
@@ -156,8 +159,10 @@ details.info h3{margin-top:10px;font-size:15px}
 
   <div class="lgbar">
     <label class="f" for="lgsel">Lyga<select id="lgsel"></select></label>
+    <label class="f" for="basis">Skaičiuoti pagal<select id="basis"><option value="season">Sezono vidurkius</option><option value="14">Paskutines 14 dienų</option><option value="7">Paskutines 7 dienas</option></select></label>
     <button class="btn" id="btnLeague" type="button" aria-expanded="false" aria-controls="league">Lygos nustatymai</button>
   </div>
+  <p class="small muted" id="basisNote"></p>
   <p class="small muted" id="lgsub" style="margin-bottom:8px"></p>
 
   <details class="info" id="lginfo">
@@ -186,6 +191,8 @@ details.info h3{margin-top:10px;font-size:15px}
       <p>Taškų lygose vertė yra žaidėjo fantasy taškai per rungtynes pagal tos lygos formulę ir šio sezono vidurkius. Dvigubi ir trigubi dubliai imami iš ESPN ir dalijami iš sužaistų rungtynių; trigubas dublis kartu skaičiuojamas ir kaip dvigubas. Komandos pergalė skaičiuojama pagal NBA komandos pergalių dalį.</p>
       <p>Kategorijų lygoje vertė yra z balų suma: kiek žaidėjo vidurkis kiekvienoje kategorijoje skiriasi nuo tipinio lygos žaidėjo. FG% ir FT% sveriami pagal metimų kiekį, klaidos skaičiuojamos atvirkščiai.</p>
       <p>Lygose su algų riba skaičiuojamoji kaina paskirsto visų komandų biudžetą žaidėjams proporcingai jų taškams virš tipinio laisvo agento. Ji parodo, kiek žaidėjas vertas pagal dabartinį žaidimą, o ne kiek už jį mokama tavo lygoje. Perteklius yra skaičiuojamoji kaina minus tavo įvesta alga.</p>
+      <p>Kol žaidėjas šį sezoną sužaidęs mažiau nei 10 rungtynių, jo vertė dalinai traukiama link vidutinio lygos žaidėjo: po 4 rungtynių pasitikima 40 % jo paties vidurkiu, po 10 visu. Taip kelios geros rungtynės neiškelia žaidėjo į patį viršų.</p>
+      <p>Traumų sąrašas imamas iš ESPN kartą per dieną. Pažymėti „nežaidžia“ į sudėtį nestatomi iki nurodytos grįžimo datos, „abejotini“ statomi. Paskutinių 7 ir 14 dienų vidurkiai gaunami iš kasdienių sezono sumų kopijų skirtumo.</p>
       <p>Langelių spalva visur rodo, kaip žaidėjas atrodo toje statistikoje, palyginti su kitais. Traumų naujienos neįtrauktos, todėl žymą „mažai žaidė“ tikrink pats. Pozicija imama viena iš Basketball-Reference, o Fantrax dažnai leidžia kelias, tad tikra sudėtis gali būti lankstesnė.</p>
     </details>
   </section>
@@ -231,12 +238,22 @@ details.info h3{margin-top:10px;font-size:15px}
         <div class="list" id="tlist"></div>
       </div>
       <div class="panel stack" id="tprofile"></div>
+      <details class="info" id="fxBox">
+        <summary>Įkelti iš Fantrax failo</summary>
+        <div class="stack" style="margin-top:10px">
+          <p class="small muted">Fantrax žaidėjų sąrašą arba savo sudėtį atsisiųsk kaip CSV ir įkelk čia. Iš failo paimama, kas kieno komandoje, algos, kontraktų metai ir pozicijos. Failas niekur nesiunčiamas: jis perskaitomas tik šioje naršyklėje.</p>
+          <label class="f" for="fxFile">CSV failas<input id="fxFile" type="file" accept=".csv,.txt,text/csv"></label>
+          <label class="f" for="fxText">Arba įklijuok failo turinį<textarea id="fxText" rows="3"></textarea></label>
+          <div class="rowf"><button class="btn small" id="fxRead" type="button">Perskaityti failą</button></div>
+          <div id="fxPreview" class="stack"></div>
+        </div>
+      </details>
       <div class="panel stack" id="savebox">
         <h2>Išsaugojimas</h2>
         <p class="small" id="sync"></p>
         <label class="f" for="codeOut">Šios lygos komandos kodas. Jame telpa komanda, žymės ir nustatymai.
           <textarea id="codeOut" readonly rows="3"></textarea></label>
-        <div class="rowf"><button class="btn small" id="btnCopy" type="button">Kopijuoti kodą</button><span class="small muted" id="copyMsg" role="status"></span></div>
+        <div class="rowf"><button class="btn small" id="btnCopy" type="button">Kopijuoti šios lygos kodą</button><button class="btn small" id="btnCopyAll" type="button">Kopijuoti visų lygų kodą</button><span class="small muted" id="copyMsg" role="status"></span></div>
         <div class="rowf"><input id="codeIn" type="search" placeholder="Įklijuok anksčiau nukopijuotą kodą" aria-label="Įklijuok komandos kodą" autocomplete="off" style="flex:1 1 200px"><button class="btn small primary" id="btnLoad" type="button">Įkelti komandą</button></div>
         <p class="small" id="loadMsg" role="status"></p>
       </div>
@@ -265,6 +282,13 @@ details.info h3{margin-top:10px;font-size:15px}
         <div id="ssummary" class="stack"></div>
       </div>
       <div class="scroll"><table id="sgrid"></table></div>
+      <div class="panel stack" id="smatchBox">
+        <h2>Akistata su varžovu</h2>
+        <div id="oppsel" hidden></div>
+        <div class="pick" id="opick"></div>
+        <div class="chips" id="olist"></div>
+        <div id="omatch" class="stack"></div>
+      </div>
       <div class="panel stack" id="steams"></div>
     </section>
 
@@ -291,6 +315,7 @@ details.info h3{margin-top:10px;font-size:15px}
 const CATS=[{k:'pts',l:'PTS'},{k:'reb',l:'REB'},{k:'ast',l:'AST'},{k:'stl',l:'STL'},{k:'blk',l:'BLK'},{k:'tpm',l:'3PM'},{k:'fg',l:'FG%'},{k:'ft',l:'FT%'},{k:'tov',l:'TO'}];
 const PSTATS=[['pts','Taškas'],['fg2m','Dvitaškis pataikytas'],['tpm','Tritaškis pataikytas'],['fgm','Metimas pataikytas'],['fga','Metimas (bandymas)'],['fgmiss','Metimas pramestas'],['ftm','Bauda pataikyta'],['fta','Bauda (bandymas)'],['ftmiss','Bauda pramesta'],['reb','Atkovotas kamuolys'],['orb','Atkovotas puolime'],['drb','Atkovotas gynyboje'],['ast','Rezultatyvus perdavimas'],['stl','Perimtas kamuolys'],['blk','Blokas'],['tov','Klaida'],['pf','Pražanga'],['dd','Dvigubas dublis'],['td','Trigubas dublis'],['win','Komandos pergalė']];
 const ELIG={PG:['PG'],SG:['SG'],SF:['SF'],PF:['PF'],C:['C'],G:['PG','SG'],F:['SF','PF'],FLEX:['PG','SG','SF','PF','C']};
+const SFIELDS=['mp','fgm','fga','tpm','ftm','fta','reb','ast','stl','blk','tov','pts','fg2m','orb','drb','pf','ddg','tdg'];
 function norm(s){return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}
 function parsePlayers(csv){
   const lines=csv.trim().split(/\r?\n/), h=lines[0].split(',');
@@ -304,6 +329,8 @@ function parsePlayers(csv){
     Object.keys(col).forEach(k=>{p[k]=ix[k]>=0?(parseFloat(c[ix[k]])||0):0;});
     if(ix.fg2m<0) p.fg2m=Math.max(0,p.fgm-p.tpm);
     if(ix.drb<0){p.drb=p.reb;p.orb=0;}
+    p.ddg=p.g?p.dd/p.g:0;p.tdg=p.g?p.td/p.g:0;
+    p.season={};SFIELDS.forEach(k=>{p.season[k]=p[k];});
     out.push(p);
   });
   out.hasDoubles=ix.dd>=0&&out.some(p=>p.dd>0);
@@ -318,8 +345,8 @@ function pstat(p,k){
   switch(k){
     case 'fgmiss': return p.fga-p.fgm;
     case 'ftmiss': return p.fta-p.ftm;
-    case 'dd': return p.g?p.dd/p.g:0;
-    case 'td': return p.g?p.td/p.g:0;
+    case 'dd': return p.ddg||0;
+    case 'td': return p.tdg||0;
     case 'win': return p.winp||0;
     default: return p[k]||0;
   }
@@ -377,7 +404,7 @@ function teamGames(byDate,days){
 /* Best lineup for position slots. `order` must be sorted best first; a better player is never benched for a worse one. */
 function assignLineup(order,slots){
   const slotOf=new Array(slots.length).fill(null), started=new Set();
-  const can=(p,s)=>(ELIG[slots[s]]||ELIG.FLEX).includes(p.pos);
+  const can=(p,s)=>{const ok=ELIG[slots[s]]||ELIG.FLEX;return (p.elig||[p.pos]).some(x=>ok.includes(x));};
   function place(p,seen){
     for(let s=0;s<slots.length;s++){
       if(seen[s]||!can(p,s)) continue;
@@ -389,10 +416,10 @@ function assignLineup(order,slots){
   order.forEach(p=>{if(place(p,new Array(slots.length).fill(false)))started.add(p.name);});
   return {started,slotOf};
 }
-function weekPlan(roster,tg,days,slots,valFn){
+function weekPlan(roster,tg,days,slots,valFn,availFn){
   const starts=new Map(roster.map(p=>[p.name,[]])), sits=new Map(roster.map(p=>[p.name,[]])), perDay={};
   days.forEach(d=>{
-    const playing=roster.filter(p=>(tg[p.team]||[]).some(g=>g.date===d)).sort((a,b)=>valFn(b)-valFn(a));
+    const playing=roster.filter(p=>(tg[p.team]||[]).some(g=>g.date===d)&&(!availFn||availFn(p,d))).sort((a,b)=>valFn(b)-valFn(a));
     perDay[d]=playing.length;
     const st=assignLineup(playing,slots).started;
     playing.forEach(p=>(st.has(p.name)?starts:sits).get(p.name).push(d));
@@ -438,6 +465,82 @@ function fairPricer(sorted,n,replVal,teams,roster,cap){
   const rate=teams*(cap.limit-roster*cap.min)/sum;
   return p=>cap.min+vorp(p)*rate;
 }
+/* ---------- extra data files ---------- */
+function parseCSV(text){
+  const rows=[];let row=[],cur='',q=false;
+  const s=String(text||'').replace(/^\uFEFF/,'');
+  for(let i=0;i<s.length;i++){
+    const ch=s[i];
+    if(q){if(ch==='"'){if(s[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
+    else if(ch==='"')q=true;
+    else if(ch===','||ch==='\t'||ch===';'){row.push(cur);cur='';}
+    else if(ch==='\n'){row.push(cur);rows.push(row);row=[];cur='';}
+    else if(ch!=='\r')cur+=ch;
+  }
+  if(cur!==''||row.length){row.push(cur);rows.push(row);}
+  return rows.filter(r=>r.some(x=>String(x).trim()!==''));
+}
+function nameKey(name){
+  let s=String(name||'');
+  if(/^[^,]+,[^,]+$/.test(s)){const a=s.split(',');s=a[1].trim()+' '+a[0].trim();}
+  s=norm(s).replace(/-/g,' ').replace(/[^a-z ]/g,'');
+  return s.split(/\s+/).filter(w=>w&&!['jr','sr','ii','iii','iv'].includes(w)).join(' ');
+}
+function parseInjuries(csv){
+  const out={};
+  parseCSV(csv).slice(1).forEach(r=>{if(r[0]&&r[1])out[r[0]]={st:r[1],ret:/^\d{4}-\d{2}-\d{2}$/.test(r[2]||'')?r[2]:''};});
+  return out;
+}
+function parseRecent(csv){
+  const rows=parseCSV(csv), out={}; if(rows.length<2) return out;
+  const h=rows[0], map={mp:'MP',fgm:'FG',fga:'FGA',tpm:'3P',ftm:'FT',fta:'FTA',reb:'TRB',ast:'AST',stl:'STL',blk:'BLK',tov:'TOV',pts:'PTS',fg2m:'2P',orb:'ORB',drb:'DRB',pf:'PF'};
+  const ix=n=>h.indexOf(n);
+  rows.slice(1).forEach(r=>{
+    const g=parseFloat(r[ix('G')])||0, w=r[ix('Window')]; if(!r[0]||g<1) return;
+    const o={g};Object.keys(map).forEach(k=>{o[k]=parseFloat(r[ix(map[k])])||0;});
+    o.ddg=(parseFloat(r[ix('DD2')])||0)/g;o.tdg=(parseFloat(r[ix('TD3')])||0)/g;
+    (out[r[0]]=out[r[0]]||{})[w]=o;
+  });
+  return out;
+}
+function parsePositions(text){
+  const out=[];
+  String(text||'').toUpperCase().split(/[^A-Z]+/).forEach(t=>{
+    const add=x=>{if(!out.includes(x))out.push(x);};
+    if(['PG','SG','SF','PF','C'].includes(t))add(t);
+    else if(t==='G'){add('PG');add('SG');}
+    else if(t==='F'){add('SF');add('PF');}
+  });
+  return out;
+}
+function parseMoney(text){
+  const s=String(text||'').replace(/[$\s]/g,'');if(!s) return null;
+  const m=/^([\d.,]+)([MK]?)$/i.exec(s); if(!m) return null;
+  let v=parseFloat(m[1].replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.'));
+  if(!Number.isFinite(v)) return null;
+  if(/k/i.test(m[2]))v/=1000;else if(!m[2]&&v>=1000)v/=1e6;
+  return Math.round(v*1000)/1000;
+}
+/* A Fantrax players/roster export: finds the columns by their header names. */
+function fantraxParse(text,seasonEnd){
+  const rows=parseCSV(text);
+  const hi=rows.findIndex(r=>r.some(x=>/^(player|name|player name)$/i.test(String(x).trim())));
+  if(hi<0) return {error:'nohead'};
+  const head=rows[hi].map(x=>String(x).trim().toLowerCase());
+  const find=(...names)=>{for(const n of names){const i=head.indexOf(n);if(i>=0)return i;}return -1;};
+  const col={name:find('player','name','player name'),status:find('status','owner','fantasy team','team owner','roster status'),
+    pos:find('position','pos','positions','eligible','eligibility'),salary:find('salary','sal','cap hit'),contract:find('contract','years','yrs','contract year')};
+  const out=[];
+  rows.slice(hi+1).forEach(r=>{
+    const name=String(r[col.name]||'').trim(); if(!name||/^(player|name)$/i.test(name)) return;
+    let years=null;
+    if(col.contract>=0){const y=parseInt(String(r[col.contract]).replace(/\D/g,''),10);if(y>=2000&&y<2100)years=Math.max(1,y-seasonEnd+1);else if(y>=1&&y<=6)years=y;}
+    out.push({name,key:nameKey(name),status:col.status>=0?String(r[col.status]||'').trim():'',pos:col.pos>=0?parsePositions(r[col.pos]):[],
+      salary:col.salary>=0?parseMoney(r[col.salary]):null,years});
+  });
+  return {rows:out,col,head:rows[hi]};
+}
+const isFreeStatus=s=>!s||/^(fa|free agents?|w|wa|ww|waivers?|w\s*\(.*\))$/i.test(String(s).trim());
 </script>
 
 <script>
@@ -450,9 +553,9 @@ const MONTHS=['saus.','vas.','kov.','bal.','geg.','birž.','liep.','rugp.','rugs
 const WD=['Pr','An','Tr','Kt','Pn','Št','Sk'];
 const WKEYS=PSTATS.map(x=>x[0]);
 
-let P=[],byName=new Map(),SCHED={},WEEKS=[],META={},LEAGUES=[],TEAMREC={},REPL={},REPLV=0,MINE=[],W={},MODE='cats';
+let P=[],byName=new Map(),byKey=new Map(),SCHED={},WEEKS=[],META={},LEAGUES=[],TEAMREC={},INJ={},RECENT={},WINDOWS=[],REPL={},REPLV=0,MINE=[],W={},MODE='cats',FX=null;
 const S={cur:null,L:{},ts:0};
-const U={q:'',pos:'all',sort:'val',show:'raw',limit:60,open:null,week:null,fromToday:true,wmode:'long',give:[],get:[]};
+const U={q:'',pos:'all',sort:'val',show:'raw',limit:60,open:null,week:null,fromToday:true,wmode:'long',give:[],get:[],basis:'season'};
 
 const etToday=()=>new Date(Date.now()-5*3600e3).toISOString().slice(0,10);
 const fmtD=iso=>MONTHS[+iso.slice(5,7)-1]+' '+(+iso.slice(8,10));
@@ -462,7 +565,7 @@ const unit=()=>MODE==='points'?'tšk. per rungtynes':'vertė';
 
 /* ----- leagues and state ----- */
 function base(){return LEAGUES.find(l=>l.id===S.cur)||LEAGUES[0];}
-function blank(){return {mine:[],taken:[],punt:[],skipTop:null,teams:null,roster:null,slots:null,weights:null,sal:{},capLimit:null};}
+function blank(){return {mine:[],taken:[],punt:[],skipTop:null,teams:null,roster:null,slots:null,weights:null,sal:{},capLimit:null,pos:{},opp:[],own:{}};}
 function LS(){const id=base().id;if(!S.L[id])S.L[id]=blank();return S.L[id];}
 function hasW(w){return !!w&&Object.keys(w).some(k=>w[k]);}
 function LG(){
@@ -479,6 +582,9 @@ function cleanLeague(d){
   const int=(v,lo,hi)=>Number.isFinite(v)?Math.max(lo,Math.min(hi,Math.round(v))):null;
   o.skipTop=int(d.skipTop,0,600);o.teams=int(d.teams,4,40);o.roster=int(d.roster,5,25);o.slots=int(d.slots,3,15);
   if(d.weights&&typeof d.weights==='object'){const w={};WKEYS.forEach(k=>{if(Number.isFinite(d.weights[k])&&d.weights[k])w[k]=d.weights[k];});o.weights=w;}
+  o.opp=arr(d.opp);
+  if(d.pos&&typeof d.pos==='object')Object.keys(d.pos).slice(0,700).forEach(n=>{const v=Array.isArray(d.pos[n])?d.pos[n].filter(x=>['PG','SG','SF','PF','C'].includes(x)):[];if(v.length)o.pos[n]=v;});
+  if(d.own&&typeof d.own==='object')Object.keys(d.own).slice(0,700).forEach(n=>{if(typeof d.own[n]==='string')o.own[n]=d.own[n].slice(0,60);});
   if(Number.isFinite(d.capLimit))o.capLimit=Math.max(10,Math.min(400,d.capLimit));
   if(d.sal&&typeof d.sal==='object')Object.keys(d.sal).slice(0,700).forEach(n=>{const v=d.sal[n];if(Array.isArray(v)&&Number.isFinite(v[0])&&v[0]>=0)o.sal[n]=[Math.min(400,v[0]),Number.isFinite(v[1])?Math.max(0,Math.min(6,Math.round(v[1]))):0];});
   return o;
@@ -506,11 +612,13 @@ function persist(){
 function b64(str){let bin='';new TextEncoder().encode(str).forEach(b=>{bin+=String.fromCharCode(b);});return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 function unb64(b){b=b.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0)));}
 function encodeState(){return 'NBAF2.'+b64(JSON.stringify({v:2,id:base().id,s:LS()}));}
+function encodeAll(){return 'NBAF3.'+b64(JSON.stringify({v:3,cur:S.cur,L:S.L}));}
 function decodeState(code){
-  const m=/NBAF([12])\.([A-Za-z0-9_-]+)/.exec(String(code||''));
+  const m=/NBAF([123])\.([A-Za-z0-9_-]+)/.exec(String(code||''));
   if(!m) return null;
   try{
     const o=JSON.parse(unb64(m[2]));
+    if(m[1]==='3'&&o&&o.v===3&&o.L&&typeof o.L==='object'){const all={};Object.keys(o.L).slice(0,40).forEach(id=>{all[id]=cleanLeague(o.L[id]);});return {all,cur:o.cur};}
     if(m[1]==='2'&&o&&o.v===2&&typeof o.id==='string') return {id:o.id,s:cleanLeague(o.s)};
     if(m[1]==='1'&&o&&o.v===1) return {id:'cat9',s:cleanLeague({mine:o.m,taken:o.k,punt:o.p,skipTop:o.x,teams:o.t,roster:o.r,slots:o.s})};
   }catch(e){}
@@ -526,9 +634,20 @@ function rawTxt(p,k){
   if(k==='ft') return p.fta?(p.ftm/p.fta*100).toFixed(1):'–';
   return p[k].toFixed(1);
 }
-function riskTag(p){return p.avail<0.6?'<b class="tag risk">mažai žaidė '+p.g+'/'+p.tg+'</b>':'';}
+const isOut=p=>{const i=INJ[p.name];return !!i&&/^(out|susp)/i.test(i.st);};
+const outOn=(p,d)=>{const i=INJ[p.name];return isOut(p)&&(!i.ret||d<i.ret);};
+const canPlay=(p,d)=>!outOn(p,d);
+function injTag(p){
+  const i=INJ[p.name]; if(!i) return '';
+  const out=isOut(p);
+  return '<b class="tag '+(out?'inj':'risk')+'">'+(/^susp/i.test(i.st)?'diskvalifikuotas':out?'nežaidžia':'abejotinas')+(out&&i.ret?' iki '+fmtD(i.ret):'')+'</b>';
+}
+function riskTag(p){
+  return injTag(p)+(p.nob?'<b class="tag risk">nežaidė per '+U.basis+' d.</b>':'')
+    +(INJ[p.name]?'':p.avail<0.6?'<b class="tag risk">mažai žaidė '+p.g+'/'+p.tg+'</b>':p.shr?'<b class="tag">maža imtis</b>':'');
+}
 function stTag(p){const s=st(p);return s==='mine'?'<b class="tag mine">mano</b>':s==='taken'?'<b class="tag">užimtas</b>':'';}
-function sub(p){return esc(p.team)+' · '+esc(p.pos)+(p.age?' · '+p.age+' m.':'')+' · '+p.g+' r.';}
+function sub(p){return esc(p.team)+' · '+esc((p.elig||[p.pos]).join('/'))+(p.age?' · '+p.age+' m.':'')+' · '+(p.gb!=null?p.gb+' r. per '+U.basis+' d.':p.g+' r.');}
 const fmtM=v=>String(Math.round(v*100)/100)+' M';
 const fmtF=v=>v.toFixed(1)+' M';
 const salOf=p=>{const v=LS().sal[p.name];return v?v[0]:null;};
@@ -556,11 +675,28 @@ function recompute(){
   const g=LG(),s=LS();
   MODE=g.mode==='points'&&hasW(g.weights)?'points':'cats';
   const punt=g.mode==='cats'?s.punt:[];
+  if(!WINDOWS.includes(U.basis))U.basis='season';
+  const basis=U.basis;
+  P.forEach(p=>{
+    const r=basis!=='season'&&RECENT[p.name]?RECENT[p.name][basis]:null, src=r||p.season;
+    SFIELDS.forEach(k=>{p[k]=src[k];});
+    p.gb=r?r.g:null;p.nob=basis!=='season'&&!r;
+    const ov=s.pos[p.name];p.elig=ov&&ov.length?ov:[p.pos];
+    p.winp=TEAMREC[p.team]||0;
+  });
   computeValues(P,Math.min(g.teams*g.roster,P.length),3);
-  P.forEach(p=>{p.winp=TEAMREC[p.team]||0;p.val=MODE==='points'?fpts(p,g.weights):total(p,punt);});
+  const n=g.teams*g.roster;
+  P.forEach(p=>{p.raw=MODE==='points'?fpts(p,g.weights):total(p,punt);});
+  const pool=P.filter(p=>p.g>=3).sort((a,b)=>b.raw-a.raw).slice(0,n);
+  const mean=MODE==='points'&&pool.length?pool.reduce((a,p)=>a+p.raw,0)/pool.length:0;
+  P.forEach(p=>{
+    const w=basis==='season'?Math.min(1,p.g/10):1;
+    p.shr=w<1;p.val=w*p.raw+(1-w)*mean;
+    if(MODE==='cats'&&w<1)CATS.forEach(({k})=>{p.z[k]*=w;});
+  });
   const sorted=P.slice().sort((a,b)=>b.val-a.val);
   sorted.forEach((p,i)=>{p.rank=i+1;});
-  const n=g.teams*g.roster, ok=sorted.filter(p=>p.g>=3);
+  const ok=sorted.filter(p=>p.g>=3);
   let band=ok.slice(n,n+15); if(band.length<8) band=ok.slice(-15);
   REPL={};CATS.forEach(({k})=>{REPL[k]=band.length?band.reduce((a,p)=>a+p.z[k],0)/band.length:0;});
   REPLV=band.length?band.reduce((a,p)=>a+p.val,0)/band.length:0;
@@ -575,7 +711,7 @@ function recompute(){
 function projWeeks(roster,slots,nWeeks){
   const today=etToday(), ws=WEEKS.filter(w=>w.days[6]>=today).slice(0,nWeeks);
   let fp=0;
-  ws.forEach(w=>{const days=w.days.filter(d=>d>=today), tg=teamGames(SCHED,days);fp+=projectTotals(roster,weekPlan(roster,tg,days,slots,p=>p.val).starts).fp;});
+  ws.forEach(w=>{const days=w.days.filter(d=>d>=today), tg=teamGames(SCHED,days);fp+=projectTotals(roster,weekPlan(roster,tg,days,slots,p=>p.val,canPlay).starts).fp;});
   return {fp,weeks:ws.length};
 }
 function curWeek(){return WEEKS.find(w=>w.start===U.week)||WEEKS[0];}
@@ -621,7 +757,7 @@ function renderRank(){
     :MINE.length?'Nauda komandai: tavo silpniausios kategorijos ('+weakCats().join(', ')+') sveriamos 1,5 karto. Paspausk eilutę, kad pažymėtum žaidėją.'
     :'Paspausk eilutę, kad pridėtum žaidėją į savo komandą arba pažymėtum, kad jį paėmė kiti.';
   const q=norm(U.q.trim());
-  let rows=P.filter(p=>(!q||p.key.includes(q)||p.team.toLowerCase()===q)&&(U.pos==='all'||(U.pos==='free'?st(p)==='free':p.pos===U.pos)));
+  let rows=P.filter(p=>(!q||p.key.includes(q)||p.team.toLowerCase()===q)&&(U.pos==='all'||(U.pos==='free'?st(p)==='free':p.elig.includes(U.pos))));
   const key=U.sort, punt=LG().mode==='cats'?LS().punt:[];
   rows.sort((a,b)=>key==='val'?b.val-a.val:key==='fit'?b.fit-a.fit:b.z[key]-a.z[key]);
   const shown=rows.slice(0,U.limit);
@@ -633,10 +769,10 @@ function renderRank(){
     h+='</tr>';
     if(U.open===p.name){
       const s=st(p);
-      h+='<tr class="detail"><td colspan="'+ncol+'"><div class="dbox"><span class="small">Sužaidė '+p.g+' iš '+p.tg+' komandos rungtynių · '+p.mp.toFixed(1)+' min · metimai '+p.fgm.toFixed(1)+'/'+p.fga.toFixed(1)+' · baudos '+p.ftm.toFixed(1)+'/'+p.fta.toFixed(1)+(P.hasDoubles?' · dubliai '+p.dd+', trigubi '+p.td:'')+'</span><div class="rowf">'
+      h+='<tr class="detail"><td colspan="'+ncol+'"><div class="dbox"><span class="small">Sužaidė '+p.g+' iš '+p.tg+' komandos rungtynių · '+p.mp.toFixed(1)+' min · metimai '+p.fgm.toFixed(1)+'/'+p.fga.toFixed(1)+' · baudos '+p.ftm.toFixed(1)+'/'+p.fta.toFixed(1)+(P.hasDoubles?' · dubliai '+p.dd+', trigubi '+p.td:'')+(p.shr?' · vertė pagal vidurkius '+p.raw.toFixed(1)+', rodoma '+p.val.toFixed(1)+', nes sužaista mažiau nei 10 rungtynių':'')+'</span><div class="rowf">'
         +(s==='mine'?'<button class="btn small" data-act="free" type="button">Išimti iš mano komandos</button>':'<button class="btn small primary" data-act="mine" type="button">Į mano komandą</button>')
         +(s==='taken'?'<button class="btn small" data-act="free" type="button">Atžymėti, jis laisvas</button>':'<button class="btn small" data-act="taken" type="button">Turi kiti</button>')
-        +'</div>'+(capL?salInputs(p,'r'):'')+'</div></td></tr>';
+        +'</div><div class="rowf small"><span class="muted">Pozicijos:</span>'+['PG','SG','SF','PF','C'].map(x=>'<button type="button" class="chip" data-pos="'+x+'" aria-pressed="'+p.elig.includes(x)+'">'+x+'</button>').join('')+'</div>'+(capL?salInputs(p,'r'):'')+'</div></td></tr>';
     }
   });
   if(!shown.length) h+='<tr><td colspan="'+ncol+'" style="text-align:left">Pagal šią paiešką žaidėjų nerasta.</td></tr>';
@@ -648,6 +784,17 @@ $('#rtable').addEventListener('click',e=>{
   if(sb){U.sort=U.sort===sb.dataset.sort?'val':sb.dataset.sort;renderRank();return;}
   const act=e.target.closest('[data-act]');
   if(act){const p=byName.get(U.open);if(p)mark(p,act.dataset.act==='free'?null:act.dataset.act);return;}
+  const pb=e.target.closest('[data-pos]');
+  if(pb){
+    const p=byName.get(U.open); if(!p) return;
+    let cur=p.elig.slice();const x=pb.dataset.pos;
+    cur=cur.includes(x)?cur.filter(y=>y!==x):cur.concat(x);
+    if(!cur.length) return;
+    const s=LS();
+    if(cur.length===1&&cur[0]===p.pos)delete s.pos[p.name];else s.pos[p.name]=['PG','SG','SF','PF','C'].filter(y=>cur.includes(y));
+    persist();renderAll();return;
+  }
+  if(e.target.closest('.detail')) return;
   const tr=e.target.closest('tr.row');
   if(tr){U.open=U.open===tr.dataset.n?null:tr.dataset.n;renderRank();}
 });
@@ -689,11 +836,14 @@ function renderTeam(){
     tips.push('Pozicijos: '+cnt.G+' gynėjai, '+cnt.F+' puolėjai, '+cnt.C+' centrai.');
     if(ci){
       const fairSum=ci.known.reduce((a,p)=>a+p.fair,0), surplus=fairSum-ci.total;
-      h+='<h3>Algos</h3><div class="kpis">'+[['Algos',fmtM(ci.total)],['Ribos likutis',fmtM(ci.left)],['Skaič. vertė',fmtF(fairSum)],['Perteklius',sgn(surplus)+' M']].map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b>'+v+'</b></div>').join('')
+      h+='<h3>Algos</h3><div class="kpis">'+[['Algos',fmtM(ci.total)],['Ribos likutis',fmtM(ci.left)],['Skaič. vertė',fmtF(fairSum)],['Perteklius',sgn(surplus)+' M']].concat(g.roster>MINE.length&&ci.left>0?[['Maks. siūlymas',fmtM(Math.max(0,ci.left-(g.roster-MINE.length-1)*ci.cap.min))]]:[]).map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b>'+v+'</b></div>').join('')
         +'</div><p class="small muted">Riba '+fmtM(ci.cap.limit)+' $, apatinė riba '+fmtM(ci.cap.floor)+' $. Skaičiuojamoji vertė ir perteklius apima tik žaidėjus su įvesta alga.</p>';
       if(ci.missing.length)tips.push('Neįvestos algos: '+ci.missing.map(p=>p.name).join(', ')+'. Kol jų nėra, ribos likutis per didelis.');
       if(ci.left<0)tips.push('Viršiji algų ribą '+fmtM(-ci.left)+' $. Iki rungtynių pradžios sudėtį reikia sutvarkyti, kitaip taškai tą dieną nesiskaičiuoja.');
       else if(!ci.missing.length&&MINE.length>=g.roster-2&&ci.total<ci.cap.floor)tips.push('Esi žemiau apatinės ribos: trūksta '+fmtM(ci.cap.floor-ci.total)+' $.');
+      if(g.roster>MINE.length&&ci.left>0)tips.push('Maks. siūlymas: didžiausia alga, kurią gali pasiūlyti vienam žaidėjui ir dar užpildyti likusias vietas minimaliais kontraktais.');
+      const exp=ci.known.filter(p=>yrsOf(p)===1&&ci.cap.extension);
+      if(exp.length)tips.push('Paskutiniai kontrakto metai: '+exp.map(p=>{const x=salOf(p)+ci.cap.extension;return p.name+' (pratęsimas metams kainuotų '+fmtM(x)+', verta ~'+fmtF(p.fair)+': '+(p.fair>=x?'apsimoka':'neapsimoka')+')';}).join('; ')+'.');
       if(ci.known.length>=2){
         const by=ci.known.slice().sort((a,b)=>(b.fair-salOf(b))-(a.fair-salOf(a))), best=by[0], worst=by[by.length-1];
         tips.push('Geriausias kontraktas: '+best.name+' (alga '+fmtM(salOf(best))+', verta ~'+fmtF(best.fair)+').');
@@ -717,8 +867,10 @@ function renderTeam(){
   }
   if(MINE.length<g.roster)tips.push('Komandoje dar laisvų vietų: '+(g.roster-MINE.length)+'.');
   if(MINE.length>g.roster)tips.push('Komandoje per daug žaidėjų: '+MINE.length+' iš '+g.roster+'.');
-  const risky=MINE.filter(p=>p.avail<0.6);
-  if(risky.length)tips.push('Mažai žaidė: '+risky.map(p=>p.name+' ('+p.g+'/'+p.tg+')').join(', ')+'. Patikrink jų traumų būklę.');
+  const hurt=MINE.filter(p=>INJ[p.name]);
+  if(hurt.length)tips.push('Traumų sąraše: '+hurt.map(p=>p.name+' ('+(isOut(p)?'nežaidžia'+(INJ[p.name].ret?' iki '+fmtD(INJ[p.name].ret):''):'abejotinas')+')').join(', ')+'.');
+  const risky=MINE.filter(p=>p.avail<0.6&&!INJ[p.name]);
+  if(risky.length)tips.push('Mažai žaidė, nors traumų sąraše nėra: '+risky.map(p=>p.name+' ('+p.g+'/'+p.tg+')').join(', ')+'.');
   box.innerHTML=h+'<div class="stack small">'+tips.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
 }
 $('#tlist').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){const p=byName.get(b.dataset.rm);if(p)mark(p,null);}});
@@ -729,9 +881,9 @@ function renderWaiver(){
   weekOptions($('#wweek'));
   chipRow($('#wmode'),[['long','Ilgam laikui'],['week','Šiai savaitei (streaming)']],U.wmode,v=>{U.wmode=v;renderWaiver();});
   const w=curWeek(),days=activeDays(w),tg=teamGames(SCHED,days);
-  const gcount=p=>(tg[p.team]||[]).length;
+  const gcount=p=>(tg[p.team]||[]).filter(x=>canPlay(p,x.date)).length;
   const drop=MINE.length?MINE.slice().sort((a,b)=>a.fit-b.fit)[0]:null;
-  let fa=P.filter(p=>st(p)==='free'&&p.rank>skipTop()&&p.g>=5);
+  let fa=P.filter(p=>st(p)==='free'&&p.rank>skipTop()&&p.g>=5&&!(U.wmode==='week'&&isOut(p)&&!gcount(p)));
   const score=p=>U.wmode==='week'?p.fit*gcount(p):p.fit;
   fa.sort((a,b)=>score(b)-score(a));
   fa=fa.slice(0,20);
@@ -766,13 +918,14 @@ function renderWeek(){
   $('#sfrom').checked=U.fromToday;$('#sfrom').disabled=!isCur;
   const days=activeDays(w),tgAll=teamGames(SCHED,w.days),tg=teamGames(SCHED,days);
   const roster=MINE.slice().sort((a,b)=>b.val-a.val);
-  const plan=weekPlan(roster,tg,days,g.starters,p=>p.val);
+  const plan=weekPlan(roster,tg,days,g.starters,p=>p.val,canPlay);
   const sum=$('#ssummary');
   if(!roster.length){
     sum.innerHTML='<p class="muted">Pridėk žaidėjus skiltyje „Komanda“, ir čia matysi, kas kurią dieną žaidžia ir ką sodinti. Žemiau jau dabar matyti, kurios NBA komandos šią savaitę žaidžia daugiausiai.</p>';
     $('#sgrid').innerHTML='';
   }else{
     const t=projectTotals(roster,plan.starts);
+    const outs=roster.filter(p=>days.some(d=>outOn(p,d))).map(p=>p.name+(INJ[p.name].ret?' (iki '+fmtD(INJ[p.name].ret)+')':''));
     const sitLines=days.map(d=>{
       const out=roster.filter(p=>plan.sits.get(p.name).includes(d)).map(p=>p.name);
       return out.length?WD[w.days.indexOf(d)]+' '+fmtD(d)+': žaidžia '+plan.perDay[d]+', startuoja '+(plan.perDay[d]-out.length)+'. Sodink: '+out.join(', ')+'.':null;
@@ -781,15 +934,16 @@ function renderWeek(){
       :[['Startai',t.games],['PTS',t.pts.toFixed(0)],['REB',t.reb.toFixed(0)],['AST',t.ast.toFixed(0)],['STL',t.stl.toFixed(0)],['BLK',t.blk.toFixed(0)],['3PM',t.tpm.toFixed(0)],['FG%',(t.fg*100).toFixed(1)],['FT%',(t.ft*100).toFixed(1)],['TO',t.tov.toFixed(0)]];
     sum.innerHTML='<div class="kpis">'+k.map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b>'+v+'</b></div>').join('')
       +'</div><p class="small muted">Prognozė: sezono vidurkiai × startų skaičius per '+(U.fromToday&&isCur?'likusias dienas':'savaitę')+'. Startinės vietos: '+esc(g.fixedSlots?g.starters.join(', '):nslots+' bet kokios pozicijos')+'. Sodinami silpniausi, kuriems nelieka tinkamos vietos.</p>'
-      +(sitLines.length?'<div class="stack small">'+sitLines.map(x=>'<p>'+esc(x)+'</p>').join('')+(g.fixedSlots?'<p class="muted">Kiekvienam žaidėjui čia žinoma tik viena pozicija. Fantrax dažnai leidžia kelias, todėl tikroje sudėtyje gali tilpti daugiau žaidėjų, nei rodoma.</p>':'')+'</div>':'<p class="small">Nė vieną dieną nereikia nieko sodinti: visi žaidžiantys telpa į startines vietas.</p>');
+      +(outs.length?'<p class="small">Dėl traumos ar diskvalifikacijos neskaičiuojami: '+esc(outs.join(', '))+'.</p>':'')
+      +(sitLines.length?'<div class="stack small">'+sitLines.map(x=>'<p>'+esc(x)+'</p>').join('')+(g.fixedSlots&&!Object.keys(LS().pos).length?'<p class="muted">Kiekvienam žaidėjui čia žinoma tik viena pozicija. Fantrax dažnai leidžia kelias, todėl tikroje sudėtyje gali tilpti daugiau žaidėjų, nei rodoma. Pozicijas gali įkelti iš Fantrax failo arba pataisyti reitingų eilutėje.</p>':'')+'</div>':'<p class="small">Nė vieną dieną nereikia nieko sodinti: visi žaidžiantys telpa į startines vietas.</p>');
     let h='<thead><tr><th class="nm">Žaidėjas</th><th title="Rungtynės">R</th><th title="Startai">S</th>'+w.days.map((d,i)=>'<th>'+WD[i]+' '+(+d.slice(8))+'</th>').join('')+'</tr></thead><tbody>';
     roster.forEach(p=>{
       const gs=tgAll[p.team]||[];
-      h+='<tr><th class="nm" scope="row"><span class="pn">'+esc(p.name)+'</span><span class="sub">'+esc(p.team)+' · '+esc(p.pos)+' '+riskTag(p)+'</span></th><td>'+(tg[p.team]||[]).length+'</td><td class="val">'+plan.starts.get(p.name).length+'</td>';
+      h+='<tr><th class="nm" scope="row"><span class="pn">'+esc(p.name)+'</span><span class="sub">'+esc(p.team)+' · '+esc(p.elig.join('/'))+' '+riskTag(p)+'</span></th><td>'+(tg[p.team]||[]).filter(x=>canPlay(p,x.date)).length+'</td><td class="val">'+plan.starts.get(p.name).length+'</td>';
       w.days.forEach(d=>{
         const gm=gs.find(x=>x.date===d);
         if(!gm){h+='<td class="muted">·</td>';return;}
-        const cls=!days.includes(d)?'past':plan.sits.get(p.name).includes(d)?'sit':'start';
+        const cls=!days.includes(d)?'past':outOn(p,d)?'out':plan.sits.get(p.name).includes(d)?'sit':'start';
         h+='<td><span class="daycell '+cls+'">'+(gm.home?'':'@')+esc(gm.opp)+'</span></td>';
       });
       h+='</tr>';
@@ -797,11 +951,44 @@ function renderWeek(){
     h+='<tr><th class="nm" scope="row"><span class="sub">Žaidžia / vietų</span></th><td></td><td></td>'+w.days.map(d=>days.includes(d)?'<td class="'+(plan.perDay[d]>nslots?'neg':'')+'">'+plan.perDay[d]+'/'+nslots+'</td>':'<td class="muted">–</td>').join('')+'</tr>';
     $('#sgrid').innerHTML=h+'</tbody>';
   }
+  renderMatch(days,tg,roster,plan);
   const groups={};
   [...new Set(P.map(p=>p.team))].sort().forEach(tm=>{const n=(tg[tm]||[]).length;(groups[n]=groups[n]||[]).push(tm);});
   $('#steams').innerHTML='<h2>Kiek rungtynių žaidžia NBA komandos</h2><p class="small muted">'+fmtD(days[0]||w.days[0])+' – '+fmtD(w.days[6])+'. Daugiau rungtynių reiškia daugiau statistikos, todėl rinkdamasis tarp panašių žaidėjų imk iš viršutinės eilutės.</p>'
     +Object.keys(groups).sort((a,b)=>b-a).map(n=>'<p><b class="num">'+n+'</b> <span class="small muted">r.</span> '+esc(groups[n].join(', '))+'</p>').join('');
 }
+function renderMatch(days,tg,roster,plan){
+  const g=LG(),s=LS(),box=$('#omatch'),sel=$('#oppsel');
+  const mineTeams=new Set(MINE.map(p=>s.own[p.name]).filter(Boolean));
+  const teams=[...new Set(Object.values(s.own))].filter(t=>!mineTeams.has(t)).sort();
+  sel.hidden=!teams.length;
+  sel.innerHTML=teams.length?'<label class="f" for="oppteam">Varžovo komanda iš Fantrax failo<select id="oppteam"><option value="">Pasirink komandą</option>'+teams.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('')+'</select></label>':'';
+  const opp=s.opp.map(n=>byName.get(n)).filter(Boolean).sort((a,b)=>b.val-a.val);
+  $('#olist').innerHTML=opp.map(p=>'<button type="button" class="chip" data-orm="'+esc(p.name)+'" aria-label="Pašalinti '+esc(p.name)+'">'+esc(p.name)+' ×</button>').join('');
+  if(!roster.length||!opp.length){box.innerHTML='<p class="muted small">'+(!roster.length?'Pirma suvesk savo komandą skiltyje „Komanda“.':'Pridėk varžovo žaidėjus, ir čia matysi šios savaitės prognozę prieš jį.')+'</p>';return;}
+  const po=weekPlan(opp,tg,days,g.starters,p=>p.val,canPlay), a=projectTotals(roster,plan.starts), b=projectTotals(opp,po.starts);
+  if(MODE==='points'){
+    const d=a.fp-b.fp, lim=Math.max(10,(a.fp+b.fp)/2*0.04);
+    box.innerHTML='<div class="verdict '+(d>lim?'good':d<-lim?'bad':'')+'"><b>'+(d>lim?'Pirmauji':d<-lim?'Atsilieki':'Apylygiai')+'</b><span>Prognozė '+a.fp.toFixed(0)+' prieš '+b.fp.toFixed(0)+' ('+sgn(d,0)+' tšk.)</span></div>'
+      +'<div class="kpis">'+[['Tavo startai',a.games],['Varžovo startai',b.games],['Tavo vid.',a.games?(a.fp/a.games).toFixed(1):'–'],['Varžovo vid.',b.games?(b.fp/b.games).toFixed(1):'–']].map(([l,v])=>'<div class="kpi"><span>'+l+'</span><b>'+v+'</b></div>').join('')+'</div>'
+      +'<p class="small muted">Skirtumas iki '+lim.toFixed(0)+' taškų laikomas apylygiu: tiek gali nulemti vienas geras ar blogas vakaras. Traumuoti žaidėjai neskaičiuojami abiejose pusėse.</p>';
+  }else{
+    const punt=g.mode==='cats'?s.punt:[];
+    const rows=CATS.filter(c=>!punt.includes(c.k)).map(c=>{
+      const k=c.k, x=k==='fg'?a.fg*100:k==='ft'?a.ft*100:a[k], y=k==='fg'?b.fg*100:k==='ft'?b.ft*100:b[k];
+      const win=k==='tov'?(x<y?1:x>y?-1:0):(x>y?1:x<y?-1:0);
+      return {l:c.l,x,y,win,pct:k==='fg'||k==='ft'};
+    });
+    const wn=rows.filter(r=>r.win>0).length, ls=rows.filter(r=>r.win<0).length;
+    box.innerHTML='<div class="verdict '+(wn>ls?'good':wn<ls?'bad':'')+'"><b>'+(wn>ls?'Pirmauji':wn<ls?'Atsilieki':'Apylygiai')+'</b><span>Kategorijos '+wn+' prieš '+ls+'</span></div>'
+      +'<div class="scroll"><table><thead><tr><th style="text-align:left">Kat.</th><th>Tu</th><th>Varžovas</th></tr></thead><tbody>'+rows.map(r=>'<tr><th scope="row" style="text-align:left">'+r.l+'</th><td class="'+(r.win>0?'pos':'')+'">'+r.x.toFixed(r.pct?1:0)+'</td><td class="'+(r.win<0?'pos':'')+'">'+r.y.toFixed(r.pct?1:0)+'</td></tr>').join('')+'</tbody></table></div>';
+  }
+}
+$('#smatchBox').addEventListener('change',e=>{
+  if(e.target.id!=='oppteam'||!e.target.value) return;
+  const s=LS();s.opp=Object.keys(s.own).filter(n=>s.own[n]===e.target.value&&byName.has(n));persist();setTimeout(renderWeek,0);
+});
+$('#olist').addEventListener('click',e=>{const b=e.target.closest('[data-orm]');if(b){const s=LS();s.opp=s.opp.filter(n=>n!==b.dataset.orm);persist();renderWeek();}});
 $('#sweek').addEventListener('change',e=>{U.week=e.target.value;renderWeek();});
 $('#sfrom').addEventListener('change',e=>{U.fromToday=e.target.checked;renderWeek();});
 
@@ -869,7 +1056,9 @@ function renderTrade(){
       if(hurt.length)notes.push('Mainai dar labiau silpnina: '+hurt.join(', ')+'.');
     }
   }
-  const risky=get.filter(p=>p.avail<0.6);
+  const hurtIn=get.filter(p=>INJ[p.name]);
+  if(hurtIn.length)notes.unshift('Gaunami žaidėjai traumų sąraše: '+hurtIn.map(p=>p.name+' ('+(isOut(p)?'nežaidžia'+(INJ[p.name].ret?' iki '+fmtD(INJ[p.name].ret):''):'abejotinas')+')').join(', ')+'.');
+  const risky=get.filter(p=>p.avail<0.6&&!INJ[p.name]);
   h+='<div class="stack small">'+(risky.length?'<p class="neg">Dėmesio: '+esc(risky.map(p=>p.name+' sužaidė tik '+p.g+' iš '+p.tg).join('; '))+'. Vidurkiai remiasi maža imtimi.</p>':'')+notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>';
   box.innerHTML=h;
 }
@@ -886,12 +1075,18 @@ function renderLeague(){
   let h='';
   if(g.rules.length)h+='<h3>Taisyklės trumpai</h3><ul class="plain">'+g.rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>';
   if(g.mode==='points')h+='<h3>Taškų formulė'+(custom?' (pakeista ranka)':'')+'</h3><p class="small">'+(hasW(g.weights)?esc(formulaText(g.weights)):'Dar neįvesta.')+'</p>';
+  if(g.cap&&g.cap.rookieScale)h+='<h3>Naujokų kontraktai pagal šaukimo vietą, M $</h3><p class="small">'+g.cap.rookieScale.map(x=>esc(x[0])+': '+x[1]).join(' · ')+'</p>';
+  if(g.cap&&g.cap.extension)h+='<p class="small">Pasibaigusį kontraktą galima pratęsti vieniems metams už dabartinę algą + '+g.cap.extension+' M $.</p>';
   if(g.gaps.length)h+='<h3>Ko čia nėra</h3><ul class="plain">'+g.gaps.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>';
   $('#lginfoBody').innerHTML=h;
   const warn=[];
   if(g.mode==='points'&&!hasW(g.weights))warn.push('Šiai lygai dar neįvesta taškų formulė, todėl reitingas rodomas pagal bendrą 9 kategorijų vertę. Atidaryk „Lygos nustatymai“ ir suvesk taškus už kiekvieną statistiką.');
   if(g.weights&&(g.weights.dd||g.weights.td)&&!P.hasDoubles&&P.length)warn.push('Dublių duomenų šiuo metu nėra, todėl taškai už dvigubus ir trigubus dublius neįskaičiuoti.');
   if(g.weights&&g.weights.win&&!Object.keys(TEAMREC).length&&P.length)warn.push('Komandų rezultatų šiuo metu nėra, todėl taškai už pergales neįskaičiuoti.');
+  const bs=$('#basis');[...bs.options].forEach(o=>{o.disabled=o.value!=='season'&&!WINDOWS.includes(o.value);});bs.value=U.basis;
+  $('#basisNote').textContent=!WINDOWS.length?'Paskutinių dienų forma dar kaupiama'+(META.historyFrom?' nuo '+fmtD(META.historyFrom):'')+'. Pasirinkimas atsiras, kai susikaups savaitė duomenų.'
+    :U.basis!=='season'?'Rodomi paskutinių '+U.basis+' dienų vidurkiai. Kas per tą laiką nežaidė, vertinamas pagal sezoną ir pažymėtas.':'';
+  if(META.source==='ESPN')warn.push('Pagrindinis šaltinis šiandien neatsakė, todėl statistika paimta iš ESPN. Atkovotų kamuolių dalijimas į puolimą ir gynybą šiuo atveju apytikslis.');
   const el=$('#lgwarn');el.hidden=!warn.length;el.textContent=warn.join(' ');
   $('#puntbox').hidden=g.mode!=='cats';
   if(g.mode==='cats')chipRow($('#punt'),CATS.map(c=>[c.k,c.l]),CATS.map(c=>c.k).filter(k=>!LS().punt.includes(k)),k=>{
@@ -919,7 +1114,8 @@ $('#btnWReset').addEventListener('click',()=>{LS().weights=null;persist();render
   $('#'+id).addEventListener('change',e=>{const v=parseInt(e.target.value,10);if(Number.isFinite(v))LS()[k]=Math.max(lo,Math.min(hi,v));persist();renderSettings();renderAll();});
 });
 $('#inCap').addEventListener('change',e=>{const v=parseFloat(e.target.value);LS().capLimit=Number.isFinite(v)?Math.max(10,Math.min(400,v)):null;persist();renderSettings();renderAll();});
-$('#lgsel').addEventListener('change',e=>{S.cur=e.target.value;U.give=[];U.get=[];U.open=null;U.sort='val';U.limit=60;persist();renderSettings();renderAll();});
+$('#basis').addEventListener('change',e=>{U.basis=e.target.value;renderAll();});
+$('#lgsel').addEventListener('change',e=>{S.cur=e.target.value;FX=null;$('#fxPreview').innerHTML='';U.give=[];U.get=[];U.open=null;U.sort='val';U.limit=60;persist();renderSettings();renderAll();});
 $('#btnLeague').addEventListener('click',()=>{const el=$('#league');el.hidden=!el.hidden;$('#btnLeague').setAttribute('aria-expanded',String(!el.hidden));});
 let resetArmed=false;
 const RESET_TXT='Išvalyti šios lygos komandą, žymes ir algas';
@@ -927,7 +1123,7 @@ $('#btnReset').addEventListener('click',()=>{
   const b=$('#btnReset');
   if(!resetArmed){resetArmed=true;b.textContent='Tikrai išvalyti? Paspausk dar kartą';setTimeout(()=>{resetArmed=false;b.textContent=RESET_TXT;},4000);return;}
   resetArmed=false;b.textContent=RESET_TXT;
-  const s=LS();s.mine=[];s.taken=[];s.punt=[];s.skipTop=null;s.sal={};U.give=[];U.get=[];persist();renderAll();
+  const s=LS();s.mine=[];s.taken=[];s.punt=[];s.skipTop=null;s.sal={};s.pos={};s.opp=[];s.own={};U.give=[];U.get=[];persist();renderAll();
 });
 
 /* ----- shell ----- */
@@ -950,12 +1146,67 @@ $('#btnCopy').addEventListener('click',()=>{
   const manual=()=>{ta.focus();ta.select();msg.textContent='Kodas pažymėtas. Nukopijuok jį ranka.';};
   try{navigator.clipboard.writeText(ta.value).then(()=>{msg.textContent='Nukopijuota.';},manual);}catch(e){manual();}
 });
+$('#btnCopyAll').addEventListener('click',()=>{
+  const ta=$('#codeOut'),msg=$('#copyMsg');ta.value=encodeAll();
+  const manual=()=>{ta.focus();ta.select();msg.textContent='Visų lygų kodas pažymėtas. Nukopijuok jį ranka.';};
+  try{navigator.clipboard.writeText(ta.value).then(()=>{msg.textContent='Nukopijuotas visų lygų kodas.';},manual);}catch(e){manual();}
+});
 $('#btnLoad').addEventListener('click',()=>{
   const d=decodeState($('#codeIn').value),msg=$('#loadMsg');
+  if(d&&d.all){
+    const ids=Object.keys(d.all).filter(id=>LEAGUES.some(l=>l.id===id));
+    ids.forEach(id=>{S.L[id]=d.all[id];});
+    if(ids.includes(d.cur))S.cur=d.cur;
+    persist();$('#codeIn').value='';renderSettings();renderAll();
+    msg.className='small pos';msg.textContent='Įkeltos lygos: '+ids.length+'.';return;
+  }
   if(!d||!LEAGUES.some(l=>l.id===d.id)){msg.className='small neg';msg.textContent=d?'Šis kodas skirtas lygai, kurios puslapyje nebėra.':'Kodas neatpažintas. Jis turi prasidėti NBAF2. ir būti nukopijuotas visas.';return;}
   S.L[d.id]=d.s;S.cur=d.id;persist();$('#codeIn').value='';renderSettings();renderAll();
   msg.className='small pos';msg.textContent='Įkelta lyga „'+base().name+'“: '+d.s.mine.length+' žaidėjai komandoje, '+d.s.taken.length+' pažymėti kaip užimti.';
 });
+async function fxRead(){
+  const f=$('#fxFile').files&&$('#fxFile').files[0], box=$('#fxPreview');
+  let text=$('#fxText').value;
+  if(f){try{text=await f.text();}catch(e){text='';}}
+  if(!text.trim()){box.innerHTML='<p class="small neg">Pasirink CSV failą arba įklijuok jo turinį.</p>';return;}
+  const end=parseInt((META.season||'').slice(0,4),10)+1||new Date().getFullYear()+1;
+  const r=fantraxParse(text,end);
+  if(r.error||!r.rows.length){box.innerHTML='<p class="small neg">Faile nerasta stulpelio „Player“. Tai turi būti Fantrax CSV eksportas su antraščių eilute.</p>';FX=null;return;}
+  r.rows.forEach(x=>{x.p=byKey.get(x.key)||null;});
+  const hit=r.rows.filter(x=>x.p), miss=r.rows.filter(x=>!x.p);
+  const cnt={};hit.forEach(x=>{if(!isFreeStatus(x.status))cnt[x.status]=(cnt[x.status]||0)+1;});
+  const teams=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+  FX={hit,hasStatus:r.col.status>=0};
+  const found=[['savininkai',r.col.status],['pozicijos',r.col.pos],['algos',r.col.salary],['kontraktų metai',r.col.contract]].map(([l,i])=>l+(i>=0?' ✓':' nėra')).join(' · ');
+  box.innerHTML='<p class="small">Faile '+r.rows.length+' žaidėjai, atpažinti '+hit.length+'. Rasti stulpeliai: '+esc(found)+'.</p>'
+    +(miss.length?'<p class="small muted">Neatpažinti (dažniausiai šį sezoną nežaidę): '+esc(miss.slice(0,8).map(x=>x.name).join(', '))+(miss.length>8?' ir dar '+(miss.length-8):'')+'.</p>':'')
+    +(FX.hasStatus?'<label class="f" for="fxTeam">Kuri komanda tavo<select id="fxTeam"><option value="">Nė viena, tik sužymėti užimtus</option>'+teams.map(t=>'<option value="'+esc(t)+'">'+esc(t)+' ('+cnt[t]+')</option>').join('')+'</select></label>'
+      :'<p class="small">Savininkų stulpelio nėra, todėl visi faile esantys žaidėjai bus laikomi tavo komanda.</p>')
+    +'<div class="rowf"><button class="btn small primary" id="fxApply" type="button">Pritaikyti lygai „'+esc(base().name)+'“</button></div><p class="small" id="fxMsg" role="status"></p>';
+}
+function fxApply(){
+  if(!FX) return;
+  const s=LS(), my=FX.hasStatus?($('#fxTeam')?$('#fxTeam').value:''):null;
+  let nm=0,nt=0,ns=0,np=0;
+  if(FX.hasStatus){s.own={};s.taken=[];if(my)s.mine=[];}else s.mine=[];
+  FX.hit.forEach(x=>{
+    const n=x.p.name;
+    if(FX.hasStatus){
+      if(!isFreeStatus(x.status)){
+        s.own[n]=x.status;
+        if(my&&x.status===my){if(!s.mine.includes(n)){s.mine.push(n);nm++;}}
+        else if(!s.mine.includes(n)){s.taken.push(n);nt++;}
+      }
+    }else if(!s.mine.includes(n)){s.mine.push(n);s.taken=s.taken.filter(y=>y!==n);nm++;}
+    if(x.salary!=null){s.sal[n]=[x.salary,x.years||(s.sal[n]?s.sal[n][1]:0)];ns++;}
+    if(x.pos.length){const ord=['PG','SG','SF','PF','C'].filter(y=>x.pos.includes(y));if(ord.length===1&&ord[0]===x.p.pos)delete s.pos[n];else s.pos[n]=ord;np++;}
+  });
+  if(FX.hasStatus)s.skipTop=0;
+  persist();renderAll();
+  const m=$('#fxMsg');if(m){m.className='small pos';m.textContent='Pritaikyta: mano komandoje '+nm+', užimti kitų '+nt+', algos '+ns+', pozicijos '+np+'.'+(FX.hasStatus?' Laisvi agentai dabar rodomi pagal failą, o ne spėjami.':'');}
+}
+$('#fxRead').addEventListener('click',fxRead);
+$('#fxPreview').addEventListener('click',e=>{if(e.target.id==='fxApply')fxApply();});
 window.addEventListener('hashchange',renderView);
 
 async function boot(){
@@ -967,8 +1218,10 @@ async function boot(){
   renderView();showSync();
   const get=(f,json)=>fetch(f).then(r=>{if(!r.ok)throw new Error(f);return json?r.json():r.text();});
   try{
-    const [pc,sc,lj,mj,tc]=await Promise.all([get('players.csv'),get('schedule.csv'),get('leagues.json',true),get('meta.json',true).catch(()=>({})),get('teams.csv').catch(()=>'')]);
-    P=parsePlayers(pc);byName=new Map(P.map(p=>[p.name,p]));
+    const [pc,sc,lj,mj,tc,ic,rc]=await Promise.all([get('players.csv'),get('schedule.csv'),get('leagues.json',true),get('meta.json',true).catch(()=>({})),get('teams.csv').catch(()=>''),get('injuries.csv').catch(()=>''),get('recent.csv').catch(()=>'')]);
+    P=parsePlayers(pc);byName=new Map(P.map(p=>[p.name,p]));byKey=new Map(P.map(p=>[nameKey(p.name),p]));
+    INJ=parseInjuries(ic);RECENT=parseRecent(rc);
+    WINDOWS=['14','7'].filter(w=>Object.keys(RECENT).filter(n=>RECENT[n][w]).length>=100);
     SCHED=parseSchedule(sc);WEEKS=buildWeeks(SCHED);META=mj||{};TEAMREC=parseTeams(tc);
     LEAGUES=Array.isArray(lj)?lj.filter(l=>l&&l.id&&l.name):[];
     if(!LEAGUES.length) throw new Error('leagues');
@@ -990,6 +1243,7 @@ async function boot(){
     if(msgs.length){const el=$('#stale');el.hidden=false;el.textContent=msgs.join(' ')+' Automatinis atnaujinimas gali būti sustojęs.';}
   }
   picker($('#tpick'),'Pridėti žaidėją į komandą',p=>mark(p,'mine'),p=>LS().mine.includes(p.name));
+  picker($('#opick'),'Pridėti varžovo žaidėją',p=>{const s=LS();if(!s.opp.includes(p.name))s.opp.push(p.name);persist();renderWeek();},p=>LS().opp.includes(p.name)||LS().mine.includes(p.name));
   picker($('#gpick'),'Ką atiduodu',p=>{if(!U.give.includes(p.name)){U.give.push(p.name);U.get=U.get.filter(n=>n!==p.name);}renderTrade();},p=>U.give.includes(p.name));
   picker($('#rpick'),'Ką gaunu',p=>{if(!U.get.includes(p.name)){U.get.push(p.name);U.give=U.give.filter(n=>n!==p.name);}renderTrade();},p=>U.get.includes(p.name));
   renderSettings();renderAll();

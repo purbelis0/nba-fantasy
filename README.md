@@ -8,6 +8,8 @@ Statinis puslapis kelioms fantasy lygoms. Kiekviena lyga turi savo skiltį su sa
 - `leagues.json` – lygų sąrašas: pavadinimas, formatas, taškų formulė, startinės pozicijos, taisyklių santrauka. Nauja lyga pridedama nauju įrašu šiame faile.
 - `players.csv` – sezono vidurkiai per rungtynes, dvigubi ir trigubi dubliai.
 - `teams.csv` – NBA komandų pergalės ir pralaimėjimai.
+- `injuries.csv` – traumų sąrašas iš ESPN (būsena ir grįžimo data).
+- `history/` – kasdienės sezono sumų kopijos; iš jų skirtumo gaunamas `recent.csv` (paskutinių 7 ir 14 dienų vidurkiai). Senesnės nei 40 dienų ištrinamos.
 - `schedule.csv` – tvarkaraštis, viena eilutė dienai (`svečiai@šeimininkai`).
 - `meta.json` – kada duomenys atnaujinti.
 - `scripts/update.py` – parsiunčia naujus duomenis iš Basketball-Reference (statistika, tvarkaraštis, rezultatai) ir ESPN (dubliai) ir juos patikrina.
@@ -16,7 +18,7 @@ Statinis puslapis kelioms fantasy lygoms. Kiekviena lyga turi savo skiltį su sa
 ## Atnaujinimas
 
 Vyksta pats kartą per dieną. Paleisti ranka: **Actions → Atnaujinti statistiką → Run workflow**.
-Jei duomenys nepraeina patikros arba šaltinis užklausą užblokuoja, paleidimas baigiasi klaida, o svetainėje lieka ankstesni skaičiai.
+Jei Basketball-Reference neatsako arba duomenys nepraeina patikros, statistika imama iš ESPN (paleidžiant ranka galima pasirinkti `espn`). Jei nepavyksta nė iš vieno, paleidimas baigiasi klaida, o svetainėje lieka ankstesni skaičiai.
 
 ## Svetainė
 
@@ -24,4 +26,4 @@ Jei duomenys nepraeina patikros arba šaltinis užklausą užblokuoja, paleidima
 
 ## Ribos
 
-Remiamasi tik šio sezono vidurkiais. Traumų naujienų, algų ir kontraktų nėra. Kiekvienam žaidėjui žinoma viena pozicija. Komandos saugomos naršyklėje; skiltyje „Komanda“ yra kodas joms perkelti į kitą įrenginį.
+Algos, savininkai ir Fantrax pozicijos įkeliami iš Fantrax CSV failo pačiame puslapyje arba suvedami ranka; į šią repozitoriją jie nepatenka. Komandos saugomos naršyklėje; skiltyje „Komanda“ yra kodas joms perkelti į kitą įrenginį.
