@@ -75,6 +75,8 @@ def fetch(url):
         return r.read().decode("utf-8", "replace")
 
 
+# Vardai, kurie šaltiniuose rašomi skirtingai (po normalizavimo).
+ALIASES = {"ron holland": "ronald holland"}
 ESPN = ("https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete"
         "?region=us&lang=en&contentorigin=espn&isqualified=false&limit=500&page=%d&season=%d&seasontype=2"
         "&sort=general.gamesPlayed%%3Adesc")
@@ -85,7 +87,8 @@ def name_key(name):
     s = unicodedata.normalize("NFD", name)
     s = "".join(c for c in s if unicodedata.category(c) != "Mn").lower()
     s = re.sub(r"[^a-z ]", "", s.replace("-", " "))
-    return " ".join(w for w in s.split() if w not in ("jr", "sr", "ii", "iii", "iv"))
+    key = " ".join(w for w in s.split() if w not in ("jr", "sr", "ii", "iii", "iv"))
+    return ALIASES.get(key, key)
 
 
 def fetch_doubles():
@@ -153,14 +156,17 @@ def validate_players(rows, old_count):
 def parse_schedule(html):
     t = find_table(html, ["Date", "Visitor/Neutral", "Home/Neutral"])
     d, v, h = (t["head"].index(c) for c in ("Date", "Visitor/Neutral", "Home/Neutral"))
-    games = {}
+    games, results = {}, []
     for r in t["rows"]:
-        if len(r) <= max(d, v, h): continue
+        if len(r) <= max(d, v, h) + 1: continue
         m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", r[d])
         if not m or r[v] not in TEAMS or r[h] not in TEAMS: continue
         iso = "%04d-%02d-%02d" % (int(m.group(3)), MON[m.group(1)], int(m.group(2)))
         games.setdefault(iso, []).append(TEAMS[r[v]] + "@" + TEAMS[r[h]])
-    return games
+        if r[v + 1].isdigit() and r[h + 1].isdigit() and r[v + 1] != r[h + 1]:   # sužaistos rungtynės: (laimėtojas, pralaimėtojas)
+            a, b = TEAMS[r[v]], TEAMS[r[h]]
+            results.append((a, b) if int(r[v + 1]) > int(r[h + 1]) else (b, a))
+    return games, results
 
 
 def write_csv(path, header, rows):
@@ -178,20 +184,33 @@ def main():
     if errs:
         raise SystemExit("Statistika nepraėjo patikros, failai nekeičiami: " + "; ".join(errs))
 
-    # Tvarkaraštis: šis ir du kiti mėnesiai. Jei nepavyksta, paliekamas senas.
-    sched, sched_ok = {}, True
+    # Tvarkaraštis: nuo sezono pradžios (komandų pergalėms) iki dviejų mėnesių į priekį.
+    # Jei nepavyksta, paliekami seni failai.
+    sched, results, sched_ok = {}, [], True
     start = today.replace(day=1)
-    wanted = []
+    ahead = []
     for k in range(3):
         y, mth = start.year + (start.month - 1 + k) // 12, (start.month - 1 + k) % 12 + 1
-        name = dt.date(y, mth, 1).strftime("%B").lower()
-        if name in MONTHS: wanted.append(name)
-    for name in wanted:
+        ahead.append(dt.date(y, mth, 1).strftime("%B").lower())
+    last = max((MONTHS.index(n) for n in ahead if n in MONTHS), default=-1)
+    if today.month in (5, 6, 7, 8, 9): last = len(MONTHS) - 1
+    for name in MONTHS[:last + 1]:
         time.sleep(4)   # Basketball-Reference riboja užklausų dažnį
         try:
-            sched.update(parse_schedule(fetch("%s_games-%s.html" % (BASE, name))))
+            g, res = parse_schedule(fetch("%s_games-%s.html" % (BASE, name)))
+            sched.update(g); results += res
         except Exception as e:   # noqa: BLE001
             print("Tvarkaraščio mėnuo %s nepavyko: %s" % (name, e)); sched_ok = False
+    wins, losses = {}, {}
+    for w, l in results:
+        wins[w] = wins.get(w, 0) + 1; losses[l] = losses.get(l, 0) + 1
+    teams_ok = sched_ok and len(set(wins) | set(losses)) == 30 and len(results) >= 30
+    if teams_ok:
+        write_csv(os.path.join(ROOT, "teams.csv"), ["Team", "W", "L"],
+                  [[t, wins.get(t, 0), losses.get(t, 0)] for t in sorted(TEAMS.values())])
+        print("Komandų rezultatai: %d rungtynių" % len(results))
+    else:
+        print("Komandų rezultatai neatnaujinti.")
     cutoff = (today - dt.timedelta(days=8)).isoformat()
     days = sorted(d for d in sched if d >= cutoff)
     if sched_ok and len(days) >= 14:
@@ -229,7 +248,7 @@ def main():
     write_csv(ppath, COLS, [[r.get(c, "") for c in COLS] for r in rows])
     meta = {"season": "%d-%02d" % (SEASON_END_YEAR - 1, SEASON_END_YEAR % 100),
             "statsAsOf": (today - dt.timedelta(days=1)).isoformat(), "scheduleThrough": through,
-            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": "", "doubles": doubles_ok}
+            "source": "Basketball-Reference", "sourceUrl": BASE + "_per_game.html", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok}
     with open(mpath, "w", encoding="utf-8") as f: f.write(json.dumps(meta, ensure_ascii=False) + "\n")
     print("Atnaujinta: %d žaidėjai, tvarkaraštis iki %s" % (len(rows), through))
 
