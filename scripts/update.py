@@ -98,11 +98,11 @@ ESPN_FIELDS = {"G": "gamesPlayed", "MP": "avgMinutes", "PF": "avgFouls", "TRB": 
                "TOV": "avgTurnovers", "STL": "avgSteals", "BLK": "avgBlocks"}
 
 
-def fetch_espn():
+def fetch_espn(year=None):
     """Visi ESPN žaidėjai: {vardo raktas: {mūsų stulpelis: reikšmė, "name", "team", "pos"}}."""
     out, page = {}, 1
     while page <= 6:
-        data = json.loads(fetch(ESPN % (page, SEASON_END_YEAR)))
+        data = json.loads(fetch(ESPN % (page, year or SEASON_END_YEAR)))
         where = {}
         for c in data.get("categories", []):
             for i, nm in enumerate(c.get("names", [])): where[nm] = (c.get("name"), i)
@@ -195,6 +195,60 @@ def recent_form(hist_dir, today, now):
 def num(x):
     try: return float(x)
     except (TypeError, ValueError): return 0.0
+
+
+PREV_DIR = os.path.join(ROOT, "history", "prev")
+PREV_COLS = ["Season","Player","Age","G","MP","FG","FGA","3P","FT","FTA","TRB","AST","STL","BLK","TOV","PTS","2P","ORB","DRB","PF","DD2","TD3"]
+
+
+def _have(path, col, want, least):
+    if not os.path.exists(path) or os.environ.get("FORCE_PREV"): return False
+    n = {}
+    for r in csv.DictReader(open(path, encoding="utf-8")): n[r.get(col, "")] = n.get(r.get(col, ""), 0) + 1
+    return all(n.get(str(y), 0) >= least for y in want)
+
+
+def update_prev():
+    """Dviejų ankstesnių sezonų vidurkiai ilgalaikiam vertinimui. Jie nebesikeičia, todėl siunčiami tik kartą."""
+    path, want = os.path.join(PREV_DIR, "seasons.csv"), [SEASON_END_YEAR - 1, SEASON_END_YEAR - 2]
+    if _have(path, "Season", want, 350): return
+    out = []
+    for y in want:
+        time.sleep(4)
+        rows = parse_players(fetch("https://www.basketball-reference.com/leagues/NBA_%d_per_game.html" % y))
+        if len(rows) < 350 or max(num(r["PTS"]) for r in rows) < 20 or max(num(r["G"]) for r in rows) > 82:
+            raise ValueError("%d sezono lentelė atrodo neteisinga (%d eilučių)" % (y, len(rows)))
+        try:
+            dd = fetch_espn(y)
+        except Exception as e:   # noqa: BLE001
+            print("ESPN %d sezono dublių gauti nepavyko: %s" % (y, e)); dd = {}
+        regular = [r for r in rows if num(r["G"]) >= 20]
+        hit = sum(1 for r in regular if name_key(r["Player"]) in dd)
+        use = bool(dd) and hit >= 0.8 * len(regular)
+        print("Sezonas %d: %d žaidėjų, dubliai sutapo %d iš %d (%s)" % (y, len(rows), hit, len(regular), "naudojami" if use else "nenaudojami"))
+        for r in rows:
+            d = dd.get(name_key(r["Player"])) if use else None
+            r["DD2"], r["TD3"] = (("%g" % d["DD2"], "%g" % d["TD3"]) if d else (("0", "0") if use else ("", "")))
+            out.append([y] + [r.get(c, "") for c in PREV_COLS[1:]])
+    os.makedirs(PREV_DIR, exist_ok=True)
+    write_csv(path, PREV_COLS, out)
+
+
+def update_draft():
+    """Paskutinių dviejų šaukimų vietos: naujokų perspektyvai vertinti."""
+    path, want = os.path.join(PREV_DIR, "draft.csv"), [SEASON_END_YEAR - 1, SEASON_END_YEAR - 2]
+    if _have(path, "Year", want, 40): return
+    out = []
+    for y in want:
+        time.sleep(4)
+        t = find_table(fetch("https://www.basketball-reference.com/draft/NBA_%d.html" % y), ["Pk", "Player"])
+        ip, il = t["head"].index("Pk"), t["head"].index("Player")
+        got = [[y, r[ip], r[il]] for r in t["rows"] if len(r) > max(ip, il) and r[ip].isdigit() and r[il] and r[il] != "Player"]
+        if len(got) < 40: raise ValueError("%d šaukimo lentelėje tik %d eilučių" % (y, len(got)))
+        print("Šaukimas %d: %d žaidėjų, pirmi: %s" % (y, len(got), [g[2] for g in got[:3]]))
+        out += got
+    os.makedirs(PREV_DIR, exist_ok=True)
+    write_csv(path, ["Year", "Pk", "Player"], out)
 
 
 def parse_players(html):
@@ -380,9 +434,17 @@ def main():
         print("Sumų kopija įrašyta (%d žaidėjų); formos eilučių: %d" % (len(tot), len(rec)))
     except Exception as e:   # noqa: BLE001
         print("Sumų kopijos įrašyti nepavyko: %s" % e)
+    # Ankstesni sezonai ir šaukimai ilgalaikiam vertinimui. Nepavykus lieka tai, kas buvo.
+    for label, fn in (("Ankstesnių sezonų", update_prev), ("Šaukimų", update_draft)):
+        try:
+            fn()
+        except (Exception, SystemExit) as e:   # noqa: BLE001
+            print("%s duomenų gauti nepavyko: %s" % (label, e))
+    prev_ok = _have(os.path.join(PREV_DIR, "seasons.csv"), "Season", [SEASON_END_YEAR - 1], 350) or os.path.exists(os.path.join(PREV_DIR, "seasons.csv"))
+    draft_ok = os.path.exists(os.path.join(PREV_DIR, "draft.csv"))
     meta = {"season": "%d-%02d" % (SEASON_END_YEAR - 1, SEASON_END_YEAR % 100),
             "statsAsOf": (today - dt.timedelta(days=1)).isoformat(), "scheduleThrough": through,
-            "source": source, "sourceUrl": BASE + "_per_game.html" if source != "ESPN" else "https://www.espn.com/nba/stats/player", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok, "injuries": injuries_ok, "recent": recent_ok,
+            "source": source, "sourceUrl": BASE + "_per_game.html" if source != "ESPN" else "https://www.espn.com/nba/stats/player", "note": "", "doubles": doubles_ok, "teamRecords": teams_ok, "injuries": injuries_ok, "recent": recent_ok, "prevSeasons": prev_ok, "draft": draft_ok,
             "historyFrom": min([os.path.basename(f)[:10] for f in glob.glob(os.path.join(hist_dir, "*.csv"))] or [""])}
     with open(mpath, "w", encoding="utf-8") as f: f.write(json.dumps(meta, ensure_ascii=False) + "\n")
     print("Atnaujinta: %d žaidėjai, tvarkaraštis iki %s" % (len(rows), through))
