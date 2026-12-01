@@ -3,7 +3,7 @@ name: Atnaujinti statistiką
 on:
   schedule:
     - cron: "23 11 * * *"   # kasdien 11:23 UTC (13:23 Lietuvos žiemos laiku)
-    - cron: "53 14 * * *"   # atsarginis: GitHub kartais praleidžia suplanuotą paleidimą
+    - cron: "53 16 * * *"   # atsarginis: GitHub kartais praleidžia suplanuotą paleidimą
     - cron: "23 18 * * *"   # antras atsarginis; jei duomenys nepasikeitę, nieko neįrašoma
   workflow_dispatch:
     inputs:
