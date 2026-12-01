@@ -1262,7 +1262,7 @@ function renderToday(){
   const doubt=starters.filter(p=>INJ[p.name]&&!isOut(p));
   if(doubt.length)h+='<p class="small">Abejotini: '+esc(doubt.map(p=>p.name).join(', '))+'. Prieš rungtynes patikrink, ar jie žais, ir jei ne, statyk kitą.</p>';
   const rest=MINE.filter(p=>!tg[p.team]);
-  if(rest.length)h+='<p class="small muted">Be rungtynių: '+esc(rest.map(p=>p.name).join(', '))+'.</p>';
+  if(rest.length)h+='<p class="small muted">Be rungtynių tą dieną: '+esc(rest.map(p=>p.name+' ('+p.team+')').join(', '))+'. Skliaustuose NBA komanda pagal šaltinį: jei kuri nors neteisinga arba žaidėjas ne tas, parašyk.</p>';
   if(openSlots.length&&MINE.length<=g.roster){
     const fits=p=>openSlots.some(sl=>p.elig.some(x=>(ELIG[sl]||ELIG.FLEX).includes(x)));
     const str=P.filter(p=>st(p)==='free'&&p.rank>skipTop()&&p.g>=5&&tg[p.team]&&canPlay(p,d)&&fits(p)).sort((a,b)=>b.val-a.val).slice(0,5);
