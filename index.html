@@ -1240,7 +1240,7 @@ function renderToday(){
   if(!days.includes(U.day))U.day=days[0];
   chipRow($('#daysel'),days.map(d=>[d,(d===today?'Šiandien':d===addDays(today,1)?'Rytoj':WD[(new Date(d+'T00:00:00Z').getUTCDay()+6)%7])+' · '+fmtD(d)]),U.day,v=>{U.day=v;renderToday();});
   const d=U.day,tg=teamGames(SCHED,[d]),ngames=(SCHED[d]||[]).length;
-  let h='<p class="small muted">NBA diena skaičiuojama JAV rytų laiku: '+fmtD(d)+' rungtynės Lietuvoje vyksta naktį į '+fmtD(addDays(d,1))+'. Tą dieną lygoje '+ngames+' rungtynės.</p>';
+  let h='<p class="small muted">Viršuje pasirink dieną. NBA diena skaičiuojama JAV rytų laiku: '+fmtD(d)+' rungtynės Lietuvoje vyksta naktį į '+fmtD(addDays(d,1))+'. Tą dieną NBA žaidžiamos '+ngames+' rungtynės.</p>';
   if(!MINE.length){box.innerHTML=h+'<div class="verdict"><b>Pirma suvesk komandą</b><span>Skiltyje „Komanda“ įrašyk savo žaidėjus, ir čia kasdien matysi, ką statyti.</span></div>';return;}
   const playing=MINE.filter(p=>tg[p.team]).sort((a,b)=>b.val-a.val);
   const avail=playing.filter(p=>canPlay(p,d)), out=playing.filter(p=>!canPlay(p,d));
@@ -1250,8 +1250,11 @@ function renderToday(){
   const openSlots=g.starters.filter((_,i)=>res.slotOf[i]===null);
   const proj=starters.reduce((a,p)=>a+p.val,0), pts=MODE==='points';
   const opp=p=>{const x=tg[p.team][0];return (x.home?'prieš ':'@ ')+x.opp;};
-  h+='<div class="verdict '+(starters.length?'good':'')+'"><b>'+(starters.length?'Statyk '+starters.length+' iš '+g.starters.length:'Šią dieną niekas nežaidžia')+'</b><span>'
-    +(starters.length?(pts?'Prognozė '+proj.toFixed(0)+' tšk. ':'')+(sits.length?'Sodink '+sits.length+', nes jiems nelieka vietos. ':'')+(openSlots.length?'Lieka tuščių vietų: '+openSlots.length+'.':'Visos vietos užpildytos.'):'Iš tavo '+MINE.length+' žaidėjų nė vienas neturi rungtynių.')+'</span></div>';
+  const dayName=['Pirmadienį','Antradienį','Trečiadienį','Ketvirtadienį','Penktadienį','Šeštadienį','Sekmadienį'][(new Date(d+'T00:00:00Z').getUTCDay()+6)%7]+', '+fmtD(d);
+  const why=openSlots.length?(!sits.length?' Tai normalu: kiti tavo žaidėjai tą dieną neturi rungtynių'+(out.length?' arba yra traumuoti':'')+'.':' Sodinami netinka į likusias pozicijas.'):'';
+  h+='<div class="verdict '+(starters.length?'good':'')+'"><b>'+esc(dayName)+': '+(starters.length?'statyk '+starters.length+' iš '+g.starters.length:'niekas nežaidžia')+'</b><span>'
+    +(starters.length?(pts?'Prognozė '+proj.toFixed(0)+' tšk. ':'')+(sits.length?'Sodink '+sits.length+', nes jiems nelieka vietos. ':'')+(openSlots.length?'Tuščių vietų: '+openSlots.length+'.'+why:'Visos vietos užpildytos.'):'Iš tavo '+MINE.length+' žaidėjų nė vienas neturi rungtynių.')
+    +(ngames<=4?' Tą dieną visoje NBA tik '+ngames+' rungtynės, todėl žaidžia mažai kas.':'')+'</span></div>';
   const row=(p,tag)=>'<div class="item"><div class="who"><b>'+plink(p)+tag+'</b><span>'+esc(p.team)+' '+esc(opp(p))+' · '+esc(p.elig.join('/'))+' '+riskTag(p)+'</span></div><span class="num">'+fmtV(p.val)+'</span></div>';
   if(starters.length)h+='<h3>Statyti</h3><div class="list">'+starters.map(p=>row(p,'<b class="tag start">'+esc(slotName[p.name]||'')+'</b>')).join('')+'</div>';
   if(sits.length)h+='<h3>Sodinti</h3><div class="list">'+sits.map(p=>row(p,'')).join('')+'</div>';
