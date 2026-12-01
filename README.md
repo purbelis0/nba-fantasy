@@ -9,8 +9,9 @@ Statinis puslapis kelioms fantasy lygoms. Kiekviena lyga turi savo skiltį su sa
 - `players.csv` – sezono vidurkiai per rungtynes, dvigubi ir trigubi dubliai.
 - `teams.csv` – NBA komandų pergalės ir pralaimėjimai.
 - `injuries.csv` – traumų sąrašas iš ESPN (būsena ir grįžimo data).
+- `injury_log.csv` – paskutinių 7 dienų traumų sąrašo pokyčiai (kas atsirado, kas dingo).
 - `history/` – kasdienės sezono sumų kopijos; iš jų skirtumo gaunamas `recent.csv` (paskutinių 7 ir 14 dienų vidurkiai). Senesnės nei 40 dienų ištrinamos.
-- `schedule.csv` – tvarkaraštis, viena eilutė dienai (`svečiai@šeimininkai`).
+- `schedule.csv` – tvarkaraštis iki reguliariojo sezono pabaigos, viena eilutė dienai (`svečiai@šeimininkai`).
 - `meta.json` – kada duomenys atnaujinti.
 - `scripts/update.py` – parsiunčia naujus duomenis iš Basketball-Reference (statistika, tvarkaraštis, rezultatai) ir ESPN (dubliai) ir juos patikrina.
 - `.github/workflows/update.yml` – paleidžia atnaujinimą kasdien.
