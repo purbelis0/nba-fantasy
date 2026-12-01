@@ -270,7 +270,7 @@ input[type=file]{font-size:13px;max-width:100%}
       <details class="info" id="fxBox">
         <summary>Įkelti iš Fantrax failo</summary>
         <div class="stack" style="margin-top:10px">
-          <p class="small muted">Fantrax žaidėjų sąrašą arba savo sudėtį atsisiųsk kaip CSV ir įkelk čia. Iš failo paimama, kas kieno komandoje, algos, kontraktų metai ir pozicijos. Failas niekur nesiunčiamas: jis perskaitomas tik šioje naršyklėje.</p>
+          <p class="small muted">Kiekviena lyga turi savo failą: pirma viršuje pasirink lygą, tada įkelk iš tos lygos Fantrax atsisiųstą CSV. Tinka visų lygos žaidėjų sąrašas su savininkais, tik laisvų žaidėjų sąrašas arba tavo komandos sudėtis. Iš failo paimama, kas kieno komandoje, algos, kontraktų metai ir pozicijos. Failas niekur nesiunčiamas: jis perskaitomas tik šioje naršyklėje.</p>
           <label class="f" for="fxFile">CSV failas<input id="fxFile" type="file" accept=".csv,.txt,text/csv"></label>
           <label class="f" for="fxText">Arba įklijuok failo turinį<textarea id="fxText" rows="3"></textarea></label>
           <div class="rowf"><button class="btn small" id="fxRead" type="button">Perskaityti failą</button></div>
@@ -1306,34 +1306,39 @@ async function fxRead(){
   const hit=r.rows.filter(x=>x.p), miss=r.rows.filter(x=>!x.p);
   const cnt={};hit.forEach(x=>{if(!isFreeStatus(x.status))cnt[x.status]=(cnt[x.status]||0)+1;});
   const teams=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
-  FX={hit,hasStatus:r.col.status>=0};
+  const league=r.col.status>=0&&teams.length>0;
+  FX={hit,league};
   const found=[['savininkai',r.col.status],['pozicijos',r.col.pos],['algos',r.col.salary],['kontraktų metai',r.col.contract]].map(([l,i])=>l+(i>=0?' ✓':' nėra')).join(' · ');
   box.innerHTML='<p class="small">Faile '+r.rows.length+' žaidėjai, atpažinti '+hit.length+'. Rasti stulpeliai: '+esc(found)+'.</p>'
     +(miss.length?'<p class="small muted">Neatpažinti (dažniausiai šį sezoną nežaidę): '+esc(miss.slice(0,8).map(x=>x.name).join(', '))+(miss.length>8?' ir dar '+(miss.length-8):'')+'.</p>':'')
-    +(FX.hasStatus?'<label class="f" for="fxTeam">Kuri komanda tavo<select id="fxTeam"><option value="">Nė viena, tik sužymėti užimtus</option>'+teams.map(t=>'<option value="'+esc(t)+'">'+esc(t)+' ('+cnt[t]+')</option>').join('')+'</select></label>'
-      :'<p class="small">Savininkų stulpelio nėra, todėl visi faile esantys žaidėjai bus laikomi tavo komanda.</p>')
+    +(league?'<p class="small">Faile yra visos lygos žaidėjai su savininkais.</p><label class="f" for="fxTeam">Kuri komanda tavo<select id="fxTeam"><option value="">Nė viena, tik sužymėti užimtus</option>'+teams.map(t=>'<option value="'+esc(t)+'">'+esc(t)+' ('+cnt[t]+')</option>').join('')+'</select></label>'
+      :'<p class="small">Faile nėra kitų komandų žaidėjų, todėl pasakyk, kas tai per sąrašas.</p><label class="f" for="fxKind">Šis failas yra<select id="fxKind"><option value="fa"'+(r.col.status>=0?' selected':'')+'>Laisvų žaidėjų sąrašas (visi kiti bus laikomi užimtais)</option><option value="mine"'+(r.col.status>=0?'':' selected')+'>Mano komandos sudėtis</option></select></label>')
     +'<div class="rowf"><button class="btn small primary" id="fxApply" type="button">Pritaikyti lygai „'+esc(base().name)+'“</button></div><p class="small" id="fxMsg" role="status"></p>';
 }
 function fxApply(){
   if(!FX) return;
-  const s=LS(), my=FX.hasStatus?($('#fxTeam')?$('#fxTeam').value:''):null;
+  const s=LS(), kind=FX.league?'league':($('#fxKind')?$('#fxKind').value:'mine'), my=FX.league&&$('#fxTeam')?$('#fxTeam').value:'';
   let nm=0,nt=0,ns=0,np=0;
-  if(FX.hasStatus){s.own={};s.taken=[];if(my)s.mine=[];}else s.mine=[];
+  const inFile=new Set(FX.hit.map(x=>x.p.name));
+  if(kind==='league'){s.own={};s.taken=[];if(my)s.mine=[];}
+  else if(kind==='mine'){s.mine=[];}
+  else{s.mine=s.mine.filter(n=>!inFile.has(n));s.taken=P.map(p=>p.name).filter(n=>!inFile.has(n)&&!s.mine.includes(n));nt=s.taken.length;s.own={};}
   FX.hit.forEach(x=>{
     const n=x.p.name;
-    if(FX.hasStatus){
+    if(kind==='league'){
       if(!isFreeStatus(x.status)){
         s.own[n]=x.status;
         if(my&&x.status===my){if(!s.mine.includes(n)){s.mine.push(n);nm++;}}
         else if(!s.mine.includes(n)){s.taken.push(n);nt++;}
       }
-    }else if(!s.mine.includes(n)){s.mine.push(n);s.taken=s.taken.filter(y=>y!==n);nm++;}
+    }else if(kind==='mine'){if(!s.mine.includes(n)){s.mine.push(n);s.taken=s.taken.filter(y=>y!==n);nm++;}}
     if(x.salary!=null){s.sal[n]=[x.salary,x.years||(s.sal[n]?s.sal[n][1]:0)];ns++;}
     if(x.pos.length){const ord=['PG','SG','SF','PF','C'].filter(y=>x.pos.includes(y));if(ord.length===1&&ord[0]===x.p.pos)delete s.pos[n];else s.pos[n]=ord;np++;}
   });
-  if(FX.hasStatus)s.skipTop=0;
+  if(kind!=='mine')s.skipTop=0;
   persist();renderAll();
-  const m=$('#fxMsg');if(m){m.className='small pos';m.textContent='Pritaikyta: mano komandoje '+nm+', užimti kitų '+nt+', algos '+ns+', pozicijos '+np+'.'+(FX.hasStatus?' Laisvi agentai dabar rodomi pagal failą, o ne spėjami.':'');}
+  const m=$('#fxMsg');
+  if(m){m.className='small pos';m.textContent='Pritaikyta: '+(kind==='fa'?'laisvi '+inFile.size+', užimti '+nt:'mano komandoje '+nm+(kind==='league'?', užimti kitų '+nt:''))+', algos '+ns+', pozicijos '+np+'.'+(kind!=='mine'?' Laisvi agentai dabar rodomi pagal failą, o ne spėjami.':'')+(MINE.length>LG().roster?' Komandoje daugiau žaidėjų, nei telpa: jei faile yra IR ar minor žaidėjai, išimk juos arba padidink sudėtį nustatymuose.':'');}
 }
 $('#fxRead').addEventListener('click',fxRead);
 $('#fxPreview').addEventListener('click',e=>{if(e.target.id==='fxApply')fxApply();});
