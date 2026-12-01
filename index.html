@@ -146,6 +146,8 @@ details.info h3{margin-top:10px;font-size:15px}
 .tag.inj{border-color:var(--bad);color:var(--bad)}
 .daycell.out{opacity:.5;text-decoration:line-through;background:color-mix(in srgb,var(--bad) 18%,transparent)}
 input[type=file]{font-size:13px;max-width:100%}
+.verdict>span{display:block}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;z-index:20;max-width:560px;margin:0 auto;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 </style>
 </head>
 <body>
@@ -165,6 +167,15 @@ input[type=file]{font-size:13px;max-width:100%}
   <p class="small muted" id="basisNote"></p>
   <p class="small muted" id="lgsub" style="margin-bottom:8px"></p>
 
+  <details class="info" id="howto">
+    <summary>Kaip naudotis</summary>
+    <ol class="plain" style="margin-top:8px">
+      <li>Viršuje pasirink savo lygą. Kiekviena lyga turi atskirą komandą ir savo taškų taisykles.</li>
+      <li>Skiltyje „Komanda“ suvesk savo žaidėjus: įrašyk pavardę arba įkelk Fantrax failą.</li>
+      <li>„Laisvi“ pasako, ar verta ką nors paimti. „Savaitė“ parodo, ką statyti ir ką sodinti. „Mainai“ įvertina, ar keitimas tau naudingas.</li>
+      <li>Skaičius prie žaidėjo yra jo fantasy taškai per vienas rungtynes pagal tavo lygos taisykles. Kuo didesnis, tuo geriau.</li>
+    </ol>
+  </details>
   <details class="info" id="lginfo">
     <summary>Šios lygos taisyklės ir formulė</summary>
     <div id="lginfoBody"></div>
@@ -212,6 +223,7 @@ input[type=file]{font-size:13px;max-width:100%}
     <a href="#mainai">Mainai</a>
   </nav>
 
+  <div id="toast" role="status" hidden></div>
   <div id="loadErr" class="warnbox" hidden></div>
   <div id="stale" class="warnbox" hidden style="margin-bottom:12px"></div>
 
@@ -234,6 +246,7 @@ input[type=file]{font-size:13px;max-width:100%}
     <section id="v-komanda" class="stack" hidden>
       <div class="panel stack">
         <h2>Mano komanda <span class="muted" id="tcount"></span></h2>
+        <div class="verdict bad" id="tover" hidden></div>
         <div class="pick" id="tpick"></div>
         <div class="list" id="tlist"></div>
       </div>
@@ -267,6 +280,7 @@ input[type=file]{font-size:13px;max-width:100%}
           <label class="f" for="wweek" style="flex:1 1 150px">Savaitė<select id="wweek"></select></label>
         </div>
         <div class="chips" id="wmode"></div>
+        <div class="verdict" id="wverdict"></div>
         <p class="small muted" id="whint"></p>
       </div>
       <div class="panel"><div class="list" id="wlist"></div></div>
@@ -737,6 +751,7 @@ function picker(el,placeholder,onPick,exclude){
 }
 function mark(p,list){
   const s=LS();
+  if(list==='mine'&&!s.mine.includes(p.name)&&MINE.length>=LG().roster){toast('Komanda pilna ('+MINE.length+'/'+LG().roster+'). Pirma ką nors išimk arba skiltyje „Laisvi“ rinkis „Keisti“.');return;}
   s.mine=s.mine.filter(n=>n!==p.name);s.taken=s.taken.filter(n=>n!==p.name);
   if(list)s[list].push(p.name);
   persist();renderAll();
@@ -816,6 +831,8 @@ function renderTeam(){
   $('#tcount').textContent=MINE.length+' / '+g.roster;
   const list=MINE.slice().sort((a,b)=>b.val-a.val);
   const lu=MODE==='points'&&list.length?lineupSum(list,g.starters):null, ci=capInfo();
+  $('#tover').hidden=MINE.length<=g.roster;
+  if(MINE.length>g.roster)$('#tover').innerHTML='<b>Komandoje per daug žaidėjų</b><span>Turi '+MINE.length+', o telpa '+g.roster+'. Išimk '+(MINE.length-g.roster)+' arba palik geriausius vienu paspaudimu. Jei tavo lygoje sudėtis didesnė, pakeisk skaičių „Lygos nustatymuose“.</span><div class="rowf" style="margin-top:8px"><button class="btn small primary" type="button" data-trim="1">Palikti '+g.roster+' geriausių</button></div>';
   $('#tlist').innerHTML=list.length?list.map(p=>'<div class="item"><div class="who"><b>'+esc(p.name)+(lu&&lu.started.has(p.name)?'<b class="tag start">startas</b>':'')+'</b><span>'+sub(p)+' · reitinge #'+p.rank+' '+riskTag(p)+'</span>'+(ci?salInputs(p,'t'):'')+'</div><div class="rowf"><span class="num '+(MODE==='points'?'':(p.val>=0?'pos':'neg'))+'">'+fmtV(p.val)+'</span><button class="btn small" type="button" data-rm="'+esc(p.name)+'" aria-label="Išimti '+esc(p.name)+'">Išimti</button></div></div>').join('')
     :'<p class="muted">Šios lygos komanda dar tuščia. Įrašyk žaidėjo pavardę viršuje arba pridėk jį iš reitingų.</p>';
   const box=$('#tprofile');
@@ -873,6 +890,7 @@ function renderTeam(){
   if(risky.length)tips.push('Mažai žaidė, nors traumų sąraše nėra: '+risky.map(p=>p.name+' ('+p.g+'/'+p.tg+')').join(', ')+'.');
   box.innerHTML=h+'<div class="stack small">'+tips.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
 }
+$('#tover').addEventListener('click',e=>{if(e.target.closest('[data-trim]'))trimRoster();});
 $('#tlist').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){const p=byName.get(b.dataset.rm);if(p)mark(p,null);}});
 
 /* ----- Laisvi ----- */
@@ -890,23 +908,53 @@ function renderWaiver(){
   const pts=MODE==='points', ci=capInfo(), g=LG(), full=MINE.length>=g.roster;
   const what=U.wmode==='week'?(pts?'taškai per šią savaitę (taškai per rungtynes × rungtynių skaičius)':'nauda per šią savaitę (nauda × rungtynių skaičius)'):(pts?'fantasy taškai per vienas rungtynes':'nauda tavo komandai per vienas rungtynes');
   const unitShort=U.wmode==='week'?(pts?'tšk. šią sav.':'nauda šią sav.'):(pts?'tšk. per r.':'nauda');
-  const better=drop&&full?P.filter(p=>st(p)==='free'&&p.rank>skipTop()&&p.g>=5&&score(p)>score(drop)).length:0;
-  $('#whint').textContent='Skaičius dešinėje: '+what+'. '
-    +(!MINE.length?'Suvedus savo komandą, sąrašas parodys, kurie laisvi žaidėjai geresni už tavo silpniausią. '
-      :!full?'Komandoje yra laisvų vietų ('+(g.roster-MINE.length)+'), todėl gali imti nieko neišmesdamas. '
-      :better?'Tavo silpniausias žaidėjas yra '+drop.name+'. Už jį geresnių laisvų žaidėjų: '+better+'. '
-      :'Tavo silpniausias žaidėjas yra '+drop.name+', ir nė vienas laisvas žaidėjas už jį ne geresnis, tad keisti neverta. ')
-    +'Rodomi tik bent 5 rungtynes sužaidę žaidėjai, be reitingo top '+skipTop()+'.'
-    +(ci?' Laisvas agentas gauna '+fmtM(ci.cap.min)+' $ kontraktą iki sezono pabaigos; tavo ribos likutis '+fmtM(ci.left)+' $.'+(drop&&salOf(drop)?' Išmetus '+drop.name+' riboje liks '+fmtM(salOf(drop)*ci.cap.dropKeep)+' $ per metus.':''):'');
+  const open=g.roster-MINE.length, over=open<0;
+  const better=drop&&open===0?fa.filter(p=>score(p)>score(drop)):[];
+  const picks=open>0?fa.filter(p=>!isOut(p)&&score(p)>0).slice(0,open):[];
+  const vb=$('#wverdict');
+  if(!MINE.length){vb.className='verdict';vb.innerHTML='<b>Pirma suvesk komandą</b><span>Skiltyje „Komanda“ įrašyk savo žaidėjus. Tada čia bus parašyta, ar verta ką nors imti. Kol kas žemiau tiesiog geriausi laisvi žaidėjai.</span>';}
+  else if(over){vb.className='verdict bad';vb.innerHTML='<b>Komandoje per daug žaidėjų</b><span>Turi '+MINE.length+', o telpa '+g.roster+'. Kol neišimsi '+(-open)+', čia nieko imti negalima.</span><div class="rowf" style="margin-top:8px"><button class="btn small primary" type="button" data-trim="1">Palikti '+g.roster+' geriausių</button></div>';}
+  else if(open>0){vb.className='verdict good';vb.innerHTML='<b>Turi laisvų vietų: '+open+'</b><span>'+(picks.length?'Imk nieko neišmesdamas: '+esc(picks.map(p=>p.name).join(', '))+'. Tai geriausi šiuo metu laisvi žaidėjai.':'Tinkamų laisvų žaidėjų sąraše nėra.')+'</span>';}
+  else if(better.length){vb.className='verdict good';vb.innerHTML='<b>Verta keisti</b><span>Išmesk '+esc(drop.name)+' ir paimk '+esc(better[0].name)+': +'+(score(better[0])-score(drop)).toFixed(1)+' '+unitShort+(unitShort.endsWith('.')?'':'.')+(better.length>1?' Sąraše už jį geresnių: '+better.length+'.':'')+'</span>';}
+  else{vb.className='verdict';vb.innerHTML='<b>Nieko nekeisk</b><span>Komanda pilna, o nė vienas laisvas žaidėjas ne geresnis už tavo silpniausią ('+esc(drop.name)+').</span>';}
+  $('#whint').textContent='Skaičius dešinėje: '+what+'. Kuo didesnis, tuo geriau. Rodomi tik bent 5 rungtynes sužaidę žaidėjai'+(skipTop()?', be reitingo top '+skipTop():'')+'.'
+    +(ci?' Laisvas agentas gauna '+fmtM(ci.cap.min)+' $ kontraktą iki sezono pabaigos; tavo ribos likutis '+fmtM(ci.left)+' $.'+(drop&&open===0&&salOf(drop)?' Išmetus '+drop.name+' riboje liks '+fmtM(salOf(drop)*ci.cap.dropKeep)+' $ per metus.':''):'');
   $('#wlist').innerHTML=fa.length?fa.map(p=>{
     const line=pts?'PTS '+p.pts.toFixed(1)+' · REB '+p.reb.toFixed(1)+' · AST '+p.ast.toFixed(1)+' · '+p.mp.toFixed(0)+' min'
       :(()=>{const hl=CATS.filter(c=>!LS().punt.includes(c.k)&&p.z[c.k]>0.3).sort((a,b)=>p.z[b.k]*W[b.k]-p.z[a.k]*W[a.k]).slice(0,3).map(c=>c.l+' '+sgn(p.z[c.k]));return hl.length?'Padeda: '+hl.join(', '):'Nė vienos išskirtinės kategorijos';})();
-    const d=drop&&full?score(p)-score(drop):null;
-    const cmp=d==null?'':d>0?'<span><b class="pos">Geresnis už '+esc(drop.name)+': +'+d.toFixed(1)+' '+unitShort+'</b></span>':'<span class="muted">Silpnesnis už '+esc(drop.name)+': −'+Math.abs(d).toFixed(1)+' '+unitShort+'</span>';
-    return '<div class="item"><div class="who"><b>'+esc(p.name)+' <span class="muted small">#'+p.rank+'</span></b><span>'+sub(p)+' · šią sav. '+gcount(p)+' r. '+riskTag(p)+'</span><span>'+esc(line)+'</span>'+cmp+'</div><div class="rowf"><span class="numcap"><b class="num">'+(pts?score(p).toFixed(1):sgn(score(p)))+'</b><small>'+unitShort+'</small></span><button class="btn small primary" type="button" data-add="'+esc(p.name)+'">Paimti</button></div></div>';
-  }).join(''):'<p class="muted">Pagal šiuos nustatymus laisvų žaidėjų nebeliko. Sumažink praleidžiamų top N skaičių.</p>';
+    const d=drop&&open===0?score(p)-score(drop):null;
+    let cmp='',btn='';
+    if(over)cmp='';
+    else if(!MINE.length||open>0){
+      const pick=picks.includes(p);
+      cmp=pick?'<span><b class="pos">Siūloma imti</b></span>':MINE.length?'<span class="muted">Atsarginis variantas</span>':'';
+      btn='<button class="btn small'+(pick||!MINE.length?' primary':'')+'" type="button" data-add="'+esc(p.name)+'">Paimti</button>';
+    }else if(d>0){
+      cmp='<span><b class="pos">Verta: geresnis už '+esc(drop.name)+' +'+d.toFixed(1)+' '+unitShort+'</b></span>';
+      btn='<button class="btn small primary" type="button" data-swap="'+esc(p.name)+'" data-out="'+esc(drop.name)+'">Keisti</button>';
+    }else cmp='<span class="muted">Neverta: silpnesnis už '+esc(drop.name)+' −'+Math.abs(d).toFixed(1)+' '+unitShort+'</span>';
+    return '<div class="item"><div class="who"><b>'+esc(p.name)+' <span class="muted small">#'+p.rank+'</span></b><span>'+sub(p)+' · šią sav. '+gcount(p)+' r. '+riskTag(p)+'</span><span>'+esc(line)+'</span>'+cmp+'</div><div class="rowf"><span class="numcap"><b class="num">'+(pts?score(p).toFixed(1):sgn(score(p)))+'</b><small>'+unitShort+'</small></span>'+btn+'</div></div>';
+  }).join(''):'<p class="muted">Pagal šiuos nustatymus laisvų žaidėjų nebeliko. Sumažink slepiamų top N skaičių.</p>';
 }
-$('#wlist').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b){const p=byName.get(b.dataset.add);if(p)mark(p,'mine');}});
+function trimRoster(){
+  const g=LG(),s=LS(), keep=MINE.slice().sort((a,b)=>b.val-a.val).slice(0,g.roster).map(p=>p.name);
+  const cut=s.mine.filter(n=>!keep.includes(n));
+  s.mine=s.mine.filter(n=>keep.includes(n));
+  persist();renderAll();
+  toast('Palikta '+keep.length+' geriausių. Išimti: '+cut.length+'.');
+}
+let toastTimer=null;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;},5000);}
+$('#v-laisvi').addEventListener('click',e=>{
+  if(e.target.closest('[data-trim]')){trimRoster();return;}
+  const sw=e.target.closest('[data-swap]');
+  if(sw){
+    const a=byName.get(sw.dataset.swap),o=byName.get(sw.dataset.out),s=LS();
+    if(a&&o){s.mine=s.mine.filter(n=>n!==o.name);s.taken=s.taken.filter(n=>n!==a.name);s.mine.push(a.name);persist();renderAll();toast('Pakeista: '+o.name+' išimtas, '+a.name+' paimtas.');}
+    return;
+  }
+  const b=e.target.closest('[data-add]');if(b){const p=byName.get(b.dataset.add);if(p)mark(p,'mine');}
+});
 $('#wskip').addEventListener('change',e=>{const v=parseInt(e.target.value,10);LS().skipTop=Number.isFinite(v)?Math.max(0,Math.min(600,v)):null;persist();renderWaiver();});
 $('#wweek').addEventListener('change',e=>{U.week=e.target.value;renderWaiver();});
 
@@ -1097,6 +1145,7 @@ function renderLeague(){
 }
 function renderSettings(){
   const g=LG();
+  $('#howto').open=!LS().mine.length;
   $('#inTeams').value=g.teams;$('#inRoster').value=g.roster;
   $('#slotsField').hidden=g.fixedSlots;$('#inSlots').value=g.starters.length;
   $('#formulaBox').hidden=g.mode!=='points';
