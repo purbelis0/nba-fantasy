@@ -277,17 +277,10 @@ def main():
         source = "ESPN"
     print("Statistikos šaltinis: %s, %d žaidėjai" % (source, len(rows)))
 
-    # Tvarkaraštis: nuo sezono pradžios (komandų pergalėms) iki dviejų mėnesių į priekį.
+    # Tvarkaraštis: visas sezonas (praėję mėnesiai reikalingi komandų pergalėms, būsimi atkrintamosioms).
     # Jei nepavyksta, paliekami seni failai.
     sched, results, sched_ok = {}, [], True
-    start = today.replace(day=1)
-    ahead = []
-    for k in range(3):
-        y, mth = start.year + (start.month - 1 + k) // 12, (start.month - 1 + k) % 12 + 1
-        ahead.append(dt.date(y, mth, 1).strftime("%B").lower())
-    last = max((MONTHS.index(n) for n in ahead if n in MONTHS), default=-1)
-    if today.month in (5, 6, 7, 8, 9): last = len(MONTHS) - 1
-    for name in MONTHS[:last + 1]:
+    for name in MONTHS:
         time.sleep(4)   # Basketball-Reference riboja užklausų dažnį
         try:
             g, res = parse_schedule(fetch("%s_games-%s.html" % (BASE, name)))
@@ -351,7 +344,17 @@ def main():
         print("ESPN traumos: %d įrašų, sutapo %d; būsenos: %s" % (len(inj), len(inj_rows), sorted({x[1] for x in inj_rows})))
     except Exception as e:   # noqa: BLE001
         print("ESPN traumų gauti nepavyko: %s" % e)
-    write_csv(os.path.join(ROOT, "injuries.csv"), ["Player", "Status", "Return"], inj_rows if injuries_ok else [])
+    injpath, logpath = os.path.join(ROOT, "injuries.csv"), os.path.join(ROOT, "injury_log.csv")
+    old_inj = {r["Player"]: r["Status"] for r in csv.DictReader(open(injpath, encoding="utf-8"))} if os.path.exists(injpath) else {}
+    if injuries_ok and old_inj:
+        new_inj = {r[0]: r[1] for r in inj_rows}
+        keep = (today - dt.timedelta(days=7)).isoformat()
+        log = [r for r in csv.reader(open(logpath, encoding="utf-8"))][1:] if os.path.exists(logpath) else []
+        log = [r for r in log if len(r) == 4 and r[0] >= keep]
+        changes = [[today.isoformat(), n, old_inj.get(n, ""), new_inj.get(n, "")] for n in sorted(set(old_inj) | set(new_inj)) if old_inj.get(n, "") != new_inj.get(n, "")]
+        write_csv(logpath, ["Date", "Player", "From", "To"], log + changes)
+        print("Traumų pokyčiai: %d nauji" % len(changes))
+    write_csv(injpath, ["Player", "Status", "Return"], inj_rows if injuries_ok else [])
 
     # Sezono sumų kopija formai skaičiuoti. Iš jų vėliau gaunami paskutinių 7 ir 14 dienų vidurkiai.
     recent_ok = False

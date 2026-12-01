@@ -29,7 +29,7 @@ jobs:
         run: python3 scripts/update.py
       - name: Įrašyti pokyčius
         run: |
-          git add -A players.csv schedule.csv meta.json teams.csv injuries.csv recent.csv history
+          git add -A players.csv schedule.csv meta.json teams.csv injuries.csv recent.csv history injury_log.csv
           if git diff --cached --quiet; then echo "Pokyčių nėra"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
